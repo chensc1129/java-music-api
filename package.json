@@ -1,0 +1,36 @@
+{
+  "name": "java-music-api",
+  "version": "1.0.0",
+  "description": "Read-only JavaScript ESM client SDK and static JSON API builder for java-music-api",
+  "type": "module",
+  "main": "./sdk/music-api.js",
+  "types": "./sdk/music-api.d.ts",
+  "exports": {
+    ".": {
+      "types": "./sdk/music-api.d.ts",
+      "default": "./sdk/music-api.js"
+    }
+  },
+  "files": [
+    "sdk/",
+    "README.md"
+  ],
+  "scripts": {
+    "build:api": "python3 scripts/build_api.py --input songs_java.bin.gz --out dist --with-site",
+    "test": "node --test tests/test_sdk.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "music",
+    "midi",
+    "noteblock",
+    "api",
+    "esm"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chensc1129/java-music-api.git"
+  }
+}

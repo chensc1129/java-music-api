@@ -1,0 +1,61 @@
+name: Build & Deploy Static JSON API
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "songs_java.bin.gz"
+      - "scripts/**"
+      - "sdk/**"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/build-api.yml"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build static JSON API
+        run: npm run build:api
+
+      - name: Run SDK and API tests
+        run: npm test
+
+  deploy-gh-pages:
+    needs: test
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build static JSON API site
+        run: python3 scripts/build_api.py --input songs_java.bin.gz --out dist --with-site
+
+      - name: Publish dist/ to gh-pages branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "deploy: static JSON API for ${GITHUB_SHA::7}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

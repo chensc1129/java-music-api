@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""
+Build static JSON API files (api/v1/*) from songs_java.bin.gz.
+
+Outputs:
+  <out>/api/v1/manifest.json
+  <out>/api/v1/index.json
+  <out>/api/v1/categories.json
+  <out>/api/v1/songs/<id>.json
+
+With --with-site, also copies sdk/, songs_java.bin.gz, and writes an
+interactive static API status/explorer landing page at <out>/index.html.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt_mod
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import struct
+from pathlib import Path
+
+API_VERSION = "1.0.0"
+TICK_MS = 50
+TPS = 20
+
+
+def read_varint(buf: bytes, pos: int) -> tuple[int, int]:
+    result = 0
+    shift = 0
+    while True:
+        b = buf[pos]
+        pos += 1
+        result |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return result, pos
+        shift += 7
+        if shift > 35:
+            raise ValueError(f"Invalid VarInt at offset {pos}")
+
+
+def make_song_id(title: str) -> str:
+    digest = hashlib.sha1(title.encode("utf-8")).hexdigest()[:8]
+    ascii_part = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    if ascii_part:
+        ascii_part = ascii_part[:40].strip("-")
+        return f"{ascii_part}-{digest}"
+    return f"song-{digest}"
+
+
+def parse_bin_gz(input_path: Path) -> tuple[str, list[str], list[dict]]:
+    compressed = input_path.read_bytes()
+    source_sha256 = hashlib.sha256(compressed).hexdigest()
+    data = gzip.decompress(compressed)
+
+    pos = 0
+
+    def read_u8() -> int:
+        nonlocal pos
+        v = data[pos]
+        pos += 1
+        return v
+
+    def read_u16() -> int:
+        nonlocal pos
+        v = struct.unpack_from(">H", data, pos)[0]
+        pos += 2
+        return v
+
+    def read_u32() -> int:
+        nonlocal pos
+        v = struct.unpack_from(">I", data, pos)[0]
+        pos += 4
+        return v
+
+    def read_str8() -> str:
+        nonlocal pos
+        n = read_u8()
+        s = data[pos : pos + n].decode("utf-8")
+        pos += n
+        return s
+
+    cat_count = read_u8()
+    categories = [read_str8() for _ in range(cat_count)]
+
+    song_count = read_u16()
+    songs: list[dict] = []
+    seen_ids: set[str] = set()
+
+    for idx in range(song_count):
+        title = read_str8()
+        song_id = make_song_id(title)
+        if song_id in seen_ids:
+            song_id = f"{song_id}-{idx}"
+        seen_ids.add(song_id)
+
+        sc_count = read_u8()
+        song_categories = [categories[read_u8()] for _ in range(sc_count)]
+
+        ver_count = read_u8()
+        versions: list[dict] = []
+        for _ in range(ver_count):
+            ver_name = read_str8()
+            format_flag = read_u8()
+            data_len = read_u32()
+            payload = data[pos : pos + data_len]
+            pos += data_len
+
+            notes: list[list[int]] = []
+            p = 0
+            tick = 0
+            max_end = 0
+            while p < data_len:
+                delta_ticks, p = read_varint(payload, p)
+                pitch = payload[p]
+                velocity = payload[p + 1]
+                p += 2
+                duration_ticks, p = read_varint(payload, p)
+                tick += delta_ticks
+                max_end = max(max_end, tick + duration_ticks)
+                notes.append([tick, pitch, velocity, duration_ticks])
+
+            versions.append(
+                {
+                    "name": ver_name,
+                    "formatFlag": format_flag,
+                    "noteCount": len(notes),
+                    "durationTicks": max_end,
+                    "durationMs": max_end * TICK_MS,
+                    "notes": notes,
+                }
+            )
+
+        songs.append(
+            {
+                "id": song_id,
+                "index": idx,
+                "title": title,
+                "categories": song_categories,
+                "versions": versions,
+            }
+        )
+
+    if pos != len(data):
+        raise ValueError(f"Trailing unread bytes: parsed {pos} of {len(data)}")
+
+    return source_sha256, categories, songs
+
+
+def write_json(path: Path, obj: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    path.write_text(text, encoding="utf-8")
+
+
+SITE_HTML = """<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Java Music Static JSON API</title>
+  <style>
+    :root { color-scheme: dark light; font-family: system-ui, -apple-system, sans-serif; }
+    body { max-width: 900px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
+    code, pre { background: rgba(127,127,127,0.14); border-radius: 6px; padding: 0.15rem 0.4rem; }
+    pre { padding: 1rem; overflow-x: auto; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 1rem 0; }
+    input, select, button { padding: 0.5rem 0.75rem; font-size: 1rem; }
+    ul { padding-left: 1.25rem; }
+    .meta { opacity: 0.8; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>Java Music Static JSON API</h1>
+  <p id="status" class="meta">正在載入 API Manifest...</p>
+  <h2>端點列表</h2>
+  <ul>
+    <li><a href="./api/v1/manifest.json"><code>./api/v1/manifest.json</code></a> — 版本與統計資訊</li>
+    <li><a href="./api/v1/index.json"><code>./api/v1/index.json</code></a> — 全部曲目與分類目錄（無音符資料）</li>
+    <li><a href="./api/v1/categories.json"><code>./api/v1/categories.json</code></a> — 依分類整理之曲目列表</li>
+    <li><code>./api/v1/songs/{id}.json</code> — 單首曲目完整版本與音符序列</li>
+  </ul>
+  <h2>快速查詢測試（使用 <code>./sdk/music-api.js</code>）</h2>
+  <div class="row">
+    <input id="q" type="search" placeholder="輸入歌名關鍵字（例如：晴天、Faded）" />
+    <select id="cat"><option value="">全部分類</option></select>
+    <button id="btnSearch">查詢</button>
+  </div>
+  <div id="results"></div>
+  <script type="module">
+    import { createMusicClient } from "./sdk/music-api.js";
+
+    const client = createMusicClient({ baseUrls: ["."], mode: "json" });
+    const statusEl = document.getElementById("status");
+    const catEl = document.getElementById("cat");
+    const qEl = document.getElementById("q");
+    const resultsEl = document.getElementById("results");
+
+    try {
+      const manifest = await client.getManifest();
+      statusEl.textContent =
+        `API v${manifest.apiVersion} · ${manifest.counts.categories} 分類 · ` +
+        `${manifest.counts.songs} 曲目 · ${manifest.counts.versions} 版本 · ` +
+        `${manifest.counts.notes.toLocaleString()} 音符`;
+
+      const cats = await client.getCategories();
+      for (const c of cats) {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        opt.textContent = `${c.name} (${c.songCount})`;
+        catEl.appendChild(opt);
+      }
+
+      async function render() {
+        const list = await client.searchSongs(qEl.value, {
+          category: catEl.value || undefined,
+          limit: 20,
+        });
+        resultsEl.innerHTML = "";
+        const ul = document.createElement("ul");
+        for (const s of list) {
+          const li = document.createElement("li");
+          const a = document.createElement("a");
+          a.href = `./${s.path}`;
+          a.textContent = s.title;
+          li.appendChild(a);
+          li.append(` — [${s.categories.join(", ")}] (${s.versions.length} 版本)`);
+          ul.appendChild(li);
+        }
+        resultsEl.appendChild(ul);
+      }
+
+      document.getElementById("btnSearch").addEventListener("click", render);
+      qEl.addEventListener("keydown", (e) => { if (e.key === "Enter") render(); });
+      catEl.addEventListener("change", render);
+      await render();
+    } catch (err) {
+      statusEl.textContent = `載入失敗: ${err.message}`;
+    }
+  </script>
+</body>
+</html>
+"""
+
+
+def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
+    source_sha256, categories, songs = parse_bin_gz(input_path)
+
+    api_dir = out_dir / "api" / "v1"
+    songs_dir = api_dir / "songs"
+    if api_dir.exists():
+        shutil.rmtree(api_dir)
+    songs_dir.mkdir(parents=True, exist_ok=True)
+
+    total_versions = sum(len(s["versions"]) for s in songs)
+    total_notes = sum(v["noteCount"] for s in songs for v in s["versions"])
+
+    index_songs = []
+    cat_map: dict[str, list[dict]] = {c: [] for c in categories}
+
+    for song in songs:
+        song_path = f"api/v1/songs/{song['id']}.json"
+
+        write_json(
+            songs_dir / f"{song['id']}.json",
+            {
+                "apiVersion": API_VERSION,
+                "id": song["id"],
+                "index": song["index"],
+                "title": song["title"],
+                "categories": song["categories"],
+                "tickMs": TICK_MS,
+                "noteSchema": ["tick", "pitch", "velocity", "durationTicks"],
+                "versions": song["versions"],
+            },
+        )
+
+        ver_meta = [
+            {
+                "name": v["name"],
+                "formatFlag": v["formatFlag"],
+                "noteCount": v["noteCount"],
+                "durationTicks": v["durationTicks"],
+                "durationMs": v["durationMs"],
+            }
+            for v in song["versions"]
+        ]
+
+        index_songs.append(
+            {
+                "id": song["id"],
+                "index": song["index"],
+                "title": song["title"],
+                "categories": song["categories"],
+                "path": song_path,
+                "versions": ver_meta,
+            }
+        )
+
+        for cat_name in song["categories"]:
+            cat_map.setdefault(cat_name, []).append(
+                {
+                    "id": song["id"],
+                    "index": song["index"],
+                    "title": song["title"],
+                    "path": song_path,
+                    "versionCount": len(song["versions"]),
+                }
+            )
+
+    manifest = {
+        "apiVersion": API_VERSION,
+        "generatedAt": dt_mod.datetime.now(dt_mod.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sourceFile": input_path.name,
+        "sourceSha256": source_sha256,
+        "tickMs": TICK_MS,
+        "tps": TPS,
+        "counts": {
+            "categories": len(categories),
+            "songs": len(songs),
+            "versions": total_versions,
+            "notes": total_notes,
+        },
+        "endpoints": {
+            "manifest": "api/v1/manifest.json",
+            "index": "api/v1/index.json",
+            "categories": "api/v1/categories.json",
+            "songTemplate": "api/v1/songs/{id}.json",
+        },
+    }
+
+    write_json(api_dir / "manifest.json", manifest)
+    write_json(
+        api_dir / "index.json",
+        {
+            "apiVersion": API_VERSION,
+            "sourceSha256": source_sha256,
+            "tickMs": TICK_MS,
+            "noteSchema": ["tick", "pitch", "velocity", "durationTicks"],
+            "categories": categories,
+            "songs": index_songs,
+        },
+    )
+    write_json(
+        api_dir / "categories.json",
+        {
+            "apiVersion": API_VERSION,
+            "sourceSha256": source_sha256,
+            "categories": [
+                {
+                    "index": i,
+                    "name": name,
+                    "songCount": len(cat_map.get(name, [])),
+                    "songs": cat_map.get(name, []),
+                }
+                for i, name in enumerate(categories)
+            ],
+        },
+    )
+
+    if with_site:
+        repo_root = input_path.resolve().parent
+        sdk_src = repo_root / "sdk"
+        sdk_dst = out_dir / "sdk"
+        if sdk_src.exists():
+            if sdk_dst.exists():
+                shutil.rmtree(sdk_dst)
+            shutil.copytree(sdk_src, sdk_dst)
+        shutil.copy2(input_path, out_dir / input_path.name)
+        (out_dir / ".nojekyll").write_text("", encoding="utf-8")
+        (out_dir / "index.html").write_text(SITE_HTML, encoding="utf-8")
+
+    return manifest
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build static JSON API from songs_java.bin.gz")
+    parser.add_argument("--input", default="songs_java.bin.gz", help="Path to songs_java.bin.gz")
+    parser.add_argument("--out", default="dist", help="Output directory")
+    parser.add_argument("--with-site", action="store_true", help="Include SDK, .nojekyll, and index.html")
+    args = parser.parse_args()
+
+    manifest = build(Path(args.input), Path(args.out), with_site=args.with_site)
+    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

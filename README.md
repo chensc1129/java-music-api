@@ -1,17 +1,109 @@
 # Java Music API 連線與使用指南
 
-本專案透過 GitHub 提供公開、免驗證的靜態音樂曲庫二進位資料檔 [`songs_java.bin.gz`](./songs_java.bin.gz)，包含所有分類、曲目、多版本編曲與音符時間序列，適合 Java（如 Minecraft 模組／外掛）、Python、Node.js 或其他語言的用戶端直接連線抓取與解析。
+本專案提供公開、免驗證的音樂曲庫資料 API，包含：
+- **靜態 JSON API（`api/v1/*`）**：透過 GitHub Actions 自動從 [`songs_java.bin.gz`](./songs_java.bin.gz) 轉換並部署至 `gh-pages` 分支，支援單曲按需請求。
+- **跨環境 JS ESM SDK（[`sdk/music-api.js`](./sdk/music-api.js)）**：零依賴原生 ESM，同時支援瀏覽器 CDN `import` 與 Node.js 18+，內建**僅讀取查詢**與**完整請求管理**（ETag 條件快取、CDN 備援切換、Binary 自動降級、指數退避重試、逾時控制、併發去重與版本檢查）。
+- **原始二進位檔（[`songs_java.bin.gz`](./songs_java.bin.gz)）**：適合 Java（如 Minecraft 模組／外掛）、Python 或需一次載入全曲庫的用戶端。
 
-目前資料檔統計（`main` 分支）：
+目前曲庫統計（`main` 分支）：
 - **分類數**：24 個
 - **曲目數**：182 首
 - **編曲版本數**：277 個
 - **總音符數**：582,615 個
-- **檔案大小**：壓縮後約 1.6 MB（GZIP 解壓後約 2.34 MB）
+- **原始二進位大小**：壓縮後約 1.6 MB（GZIP 解壓後約 2.34 MB）
 
 ---
 
-## 1. API 連線端點
+## 1. 靜態 JSON API 端點（免後端伺服器）
+
+每次推送 `songs_java.bin.gz` 至 `main` 分支時，[`.github/workflows/build-api.yml`](./.github/workflows/build-api.yml) 會自動執行 [`scripts/build_api.py`](./scripts/build_api.py) 產出靜態 JSON 並發布至 `gh-pages` 分支。
+
+### 1.1 可用端點一覽
+
+可透過 **jsDelivr CDN（立即可用、全球快取）** 或 **GitHub Pages** 直接 `GET` 存取：
+
+| 端點 | 用途 | jsDelivr CDN URL（`gh-pages`） |
+| :--- | :--- | :--- |
+| **Manifest** | 版本、SHA-256 與曲目統計 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/manifest.json` |
+| **曲庫索引** | 全部分類與 182 首歌之中繼資料（約 39 KB，不含音符） | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/index.json` |
+| **分類列表** | 依分類整理各分類底下曲目 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/categories.json` |
+| **單曲詳情** | 按需抓取指定歌曲完整版本與音符序列 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/songs/{id}.json` |
+
+> 若已在 GitHub Repository **Settings → Pages** 將來源設為 `Deploy from a branch` → `gh-pages / (root)`，亦可直接使用 `https://chensc1129.github.io/java-music-api/api/v1/index.json`。
+
+### 1.2 JavaScript ESM SDK 快速上手（瀏覽器 + Node.js 18+）
+
+#### 瀏覽器（免安裝，直接透過 CDN `import`）
+
+```html
+<script type="module">
+  import {
+    createMusicClient,
+    LocalStorageCache,
+  } from "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/sdk/music-api.js";
+
+  const api = createMusicClient({
+    // 瀏覽器可選配 localStorage 持久化快取（預設為記憶體快取）
+    cache: new LocalStorageCache(),
+  });
+
+  // 1. 取得分類與搜尋曲目（僅讀取索引，不下載音符）
+  const categories = await api.getCategories();
+  const hits = await api.searchSongs("晴天", { limit: 10 });
+  console.log("分類數量:", categories.length, "搜尋結果:", hits);
+
+  // 2. 按需取得單首曲目的指定版本音符
+  const { song, version, notes } = await api.getSongNotes("晴天", "Lazypianist");
+  console.log(song.title, version.name, "音符數:", notes.length, "第一顆音符:", notes[0]);
+
+  // 3. 檢查是否有曲庫更新（有更新時自動清除舊快取）
+  const updateInfo = await api.checkForUpdates();
+  console.log("是否更新:", updateInfo.updated);
+</script>
+```
+
+#### Node.js 18+（ESM）
+
+將專案透過 GitHub 或本地路徑引入 [`sdk/music-api.js`](./sdk/music-api.js)（完整型別定義見 [`sdk/music-api.d.ts`](./sdk/music-api.d.ts)）：
+
+```javascript
+import { createMusicClient } from "./sdk/music-api.js";
+
+const api = createMusicClient({
+  timeoutMs: 10_000,
+  retries: 2,
+  retryDelayMs: 300,
+  cacheTtlMs: 5 * 60 * 1000, // 5 分鐘內命中快取，逾時後以 ETag If-None-Match 驗證
+});
+
+// 列出特定分類曲目（支援分頁 offset / limit）
+const jaySongs = await api.listSongs({ category: "周杰倫", limit: 5 });
+
+// 依據 id、歌名或索引取得完整曲目（自動將 [tick, pitch, velocity, durationTicks] 轉為物件）
+const song = await api.getSong("520am");
+console.log(song.title, song.versions[0].notes[0]);
+// => { tick: 23, pitch: 45, velocity: 64, durationTicks: 39, startTimeMs: 1150, durationMs: 1950 }
+```
+
+#### SDK 提供的方法與請求管理機制
+
+- **僅讀取與查詢 API**：
+  - `getManifest()`：取得版本與統計資訊
+  - `getIndex()`：取得完整目錄（分類 + 曲目中繼資料）
+  - `getCategories()`：取得分類清單與各分類曲目數
+  - `listSongs({ category, query, offset, limit })`：條件篩選與分頁
+  - `searchSongs(query, { category, limit })`：關鍵字搜尋（比對歌名、ID、分類、版本名）
+  - `getSong(idOrTitleOrIndex, { rawNotes })`：取得單首完整版本與音符
+  - `getSongNotes(idOrTitleOrIndex, versionName, { rawNotes })`：直接取得指定版本音符
+- **請求管理機制**：
+  - **多 CDN 備援 + Binary 自動降級**：依序嘗試 jsDelivr (`@gh-pages`) → GitHub Pages → GitHub Raw (`@gh-pages`)；若靜態 JSON 尚未建立或暫時不可用，自動降級抓取 `songs_java.bin.gz` 並於前端／Node 原生解壓。
+  - **ETag 條件快取**：自動記錄 `ETag` 並於支援 CORS preflight 的來源及 Node.js 中送出 `If-None-Match`，收到 `304 Not Modified` 直接沿用快取。
+  - **指數退避重試與逾時**：針對 HTTP `429`、`5xx` 與網路錯誤自動重試；支援 `AbortSignal` 主動取消請求。
+  - **併發請求去重**：同時多次請求相同資源時自動合併為單一 HTTP 請求。
+
+---
+
+## 2. 原始二進位檔連線端點
 
 無需 API Key，直接使用 HTTP `GET` 下載即可：
 
@@ -28,11 +120,11 @@
 
 ---
 
-## 2. 二進位資料格式規格
+## 3. 二進位資料格式規格
 
 下載取得 `songs_java.bin.gz` 後，先進行 **GZIP 解壓縮**。解壓後的二進位內容採用 **Big-Endian（大端序）**，UTF-8 字串均以 1-byte 長度前綴表示：
 
-### 2.1 頂層結構
+### 3.1 頂層結構
 
 | 順序 | 欄位名稱 | 型別 | 說明 |
 | :---: | :--- | :--- | :--- |
@@ -41,7 +133,7 @@
 | 3 | `song_count` | `uint16 (BE)` | 曲目總數 $S$ |
 | 4 | `songs[S]` | `Song[]` | 重複 $S$ 次，見下表 |
 
-### 2.2 曲目結構（`Song`）
+### 3.2 曲目結構（`Song`）
 
 | 順序 | 欄位名稱 | 型別 | 說明 |
 | :---: | :--- | :--- | :--- |
@@ -51,7 +143,7 @@
 | 4 | `version_count` | `uint8` | 此曲目的編曲版本數 $V$ |
 | 5 | `versions[V]` | `Version[]` | 重複 $V$ 次，見下表 |
 
-### 2.3 編曲版本結構（`Version`）
+### 3.3 編曲版本結構（`Version`）
 
 | 順序 | 欄位名稱 | 型別 | 說明 |
 | :---: | :--- | :--- | :--- |
@@ -60,7 +152,7 @@
 | 3 | `data_length` | `uint32 (BE)` | 後續音符串流的位元組長度 $L$ |
 | 4 | `note_stream` | `byte[L]` | 連續封裝的音符記錄，持續讀取直到耗盡 $L$ bytes |
 
-### 2.4 音符記錄結構（`Note`）
+### 3.4 音符記錄結構（`Note`）
 
 在長度為 `data_length` 的 `note_stream` 內，循環讀取每一筆音符直到游標到達結尾：
 
@@ -79,7 +171,7 @@
 
 ---
 
-## 3. Java 連線與解析範例（推薦，零外部依賴）
+## 4. Java 連線與解析範例（推薦，零外部依賴）
 
 適用於 **Java 11+**（使用內建 `java.net.http.HttpClient` 與 `GZIPInputStream`，無需額外 JAR 套件）。
 
@@ -310,9 +402,9 @@ java JavaMusicApiClient
 
 ---
 
-## 4. 其他語言快速連線範例
+## 5. 其他語言快速連線範例（直接解析二進位檔）
 
-### 4.1 Python（3.8+，僅用標準函式庫）
+### 5.1 Python（3.8+，僅用標準函式庫）
 
 ```python
 import gzip
@@ -394,7 +486,7 @@ if __name__ == "__main__":
     print("第一首:", library["songs"][0]["title"], "->", library["songs"][0]["categories"])
 ```
 
-### 4.2 Node.js（18+，內建 `fetch` 與 `zlib`）
+### 5.2 Node.js（18+，內建 `fetch` 與 `zlib`）
 
 ```javascript
 import { gunzipSync } from "node:zlib";
@@ -471,7 +563,7 @@ console.log(`分類數: ${library.categories.length}, 曲目數: ${library.songs
 
 ---
 
-## 5. 檢查更新（選用）
+## 6. 檢查更新（選用）
 
 如果不想每次啟動都直接下載整個 `.bin.gz`，可先查詢 `main` 分支最新 commit SHA，與上次快取的 SHA 比對後再決定是否更新：
 
