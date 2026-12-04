@@ -1,6 +1,7 @@
 # Java Music API 連線與使用指南
 
 本專案提供公開、免驗證的音樂曲庫資料 API，包含：
+- **完整 API 規格與返回範例**：請參閱 [**`api.md`**](./api.md)（包含每一種 HTTP 端點與 JS SDK 方法的調用方式及完整 JSON 返回內容）。
 - **靜態 JSON API（`api/v1/*`）**：透過 GitHub Actions 自動從 [`songs_java.bin.gz`](./songs_java.bin.gz) 轉換並部署至 `gh-pages` 分支，支援單曲按需請求。
 - **跨環境 JS ESM SDK（[`sdk/music-api.js`](./sdk/music-api.js)）**：零依賴原生 ESM，同時支援瀏覽器 CDN `import` 與 Node.js 18+，內建**僅讀取查詢**與**完整請求管理**（ETag 條件快取、CDN 備援切換、Binary 自動降級、指數退避重試、逾時控制、併發去重與版本檢查）。
 - **原始二進位檔（[`songs_java.bin.gz`](./songs_java.bin.gz)）**：適合 Java（如 Minecraft 模組／外掛）、Python 或需一次載入全曲庫的用戶端。
