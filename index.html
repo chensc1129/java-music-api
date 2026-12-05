@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Java Music API · MIDI 鋼琴播放演示</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --panel: #131b2e;
+      --panel-2: #19243c;
+      --border: #263455;
+      --text: #e9eefb;
+      --muted: #93a4c9;
+      --accent: #5b8cff;
+      --accent-2: #38d9a9;
+      --danger: #ff6b6b;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #151f38 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 1.25rem;
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      gap: 1rem;
+    }
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    }
+    header.top {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.01em; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 0.2rem; }
+    .links { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .links a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.82rem;
+      padding: 0.35rem 0.65rem;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .links a:hover { border-color: var(--accent); }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      max-height: 760px;
+    }
+    input, select, button {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    button {
+      cursor: pointer;
+      transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: linear-gradient(135deg, #4b7bec, #5b8cff);
+      border-color: transparent;
+      font-weight: 600;
+    }
+    button.toggle.active {
+      background: rgba(56, 217, 169, 0.16);
+      border-color: var(--accent-2);
+      color: var(--accent-2);
+      font-weight: 600;
+    }
+
+    .song-list {
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      padding-right: 0.2rem;
+    }
+    .song-item {
+      text-align: left;
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid transparent;
+      border-radius: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .song-item:hover { background: rgba(91, 140, 255, 0.1); border-color: rgba(91, 140, 255, 0.35); }
+    .song-item.active { background: rgba(91, 140, 255, 0.18); border-color: var(--accent); }
+    .song-title { font-weight: 600; font-size: 0.94rem; }
+    .song-meta { font-size: 0.76rem; color: var(--muted); }
+
+    .stage {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .now-playing {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .now-title { font-size: 1.15rem; font-weight: 700; }
+    .now-sub { color: var(--muted); font-size: 0.85rem; }
+
+    .canvas-wrap {
+      position: relative;
+      background: #070b13;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    canvas#roll {
+      display: block;
+      width: 100%;
+      height: 360px;
+      touch-action: none;
+    }
+    .hint {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-size: 0.75rem;
+      color: rgba(233, 238, 251, 0.65);
+      background: rgba(11, 16, 27, 0.72);
+      padding: 0.25rem 0.55rem;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    .transport {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .progress-row input[type="range"] {
+      flex: 1;
+      padding: 0;
+      accent-color: var(--accent);
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+    }
+    .sliders {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.75rem;
+      padding-top: 0.25rem;
+    }
+    .slider-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.5rem 0.7rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      font-size: 0.8rem;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+    }
+    .slider-head strong { color: var(--text); }
+    .slider-box input[type="range"] {
+      width: 100%;
+      padding: 0;
+      border: 0;
+      accent-color: var(--accent-2);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top card">
+      <div>
+        <h1>Java Music API · MIDI 鋼琴播放演示</h1>
+        <div id="status" class="sub">正在連線讀取曲庫目錄...</div>
+      </div>
+      <div class="links">
+        <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
+        <a href="./api/v1/index.json" target="_blank">index.json</a>
+        <a href="./api/v1/categories.json" target="_blank">categories.json</a>
+        <a href="https://github.com/chensc1129/java-music-api/blob/main/api.md" target="_blank">API 文件</a>
+      </div>
+    </header>
+
+    <aside class="card sidebar">
+      <input id="search" type="search" placeholder="搜尋歌名、分類或編曲者..." />
+      <select id="category">
+        <option value="">全部分類</option>
+      </select>
+      <div id="songCount" class="song-meta">載入中...</div>
+      <div id="songList" class="song-list"></div>
+    </aside>
+
+    <main class="card stage">
+      <div class="now-playing">
+        <div>
+          <div id="nowTitle" class="now-title">請從左側選擇一首曲目</div>
+          <div id="nowSub" class="now-sub">採用 Yamaha C5 原聲平台鋼琴錄音取樣 + 毛氈動態低通濾波 + 高音等響度柔化調音</div>
+        </div>
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+          <span id="sampleBadge" class="song-meta" style="padding:0.35rem 0.6rem;border-radius:999px;background:var(--panel-2);border:1px solid var(--border);">🎹 原聲取樣載入中...</span>
+          <select id="versionSelect" disabled></select>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="roll"></canvas>
+        <div class="hint">可點擊下方鋼琴鍵盤即時試聽音色</div>
+      </div>
+
+      <div class="transport">
+        <div class="progress-row">
+          <span id="timeCurrent">0:00</span>
+          <input id="seek" type="range" min="0" max="1000" value="0" disabled />
+          <span id="timeTotal">0:00</span>
+        </div>
+
+        <div class="controls-row">
+          <button id="btnPrev" disabled title="上一首">⏮ 上一首</button>
+          <button id="btnPlay" class="primary" disabled>▶ 播放</button>
+          <button id="btnPause" disabled>⏸ 暫停</button>
+          <button id="btnStop" disabled>⏹ 停止</button>
+          <button id="btnNext" disabled title="下一首">⏭ 下一首</button>
+          <button id="btnAutoMode" class="toggle active" type="button" title="切換播完後的自動播放行為">🔁 自動連播</button>
+          <button id="btnShuffle" class="toggle" type="button" title="開啟或關閉隨機播放">🔀 隨機播放：關</button>
+          <button id="btnRandomNow" disabled type="button" title="立即隨機挑選一首播放">🎲 隨機一首</button>
+        </div>
+
+        <div class="sliders">
+          <label class="slider-box">
+            <span class="slider-head"><span>播放速度</span><strong id="tempoVal">1.00x</strong></span>
+            <input id="tempo" type="range" min="0.5" max="1.5" step="0.05" value="1" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>移調 (半音)</span><strong id="transposeVal">0</strong></span>
+            <input id="transpose" type="range" min="-12" max="12" step="1" value="0" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>音色 (溫潤↔明亮)</span><strong id="toneVal">48%</strong></span>
+            <input id="tone" type="range" min="0" max="1" step="0.02" value="0.48" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>延音踏板</span><strong id="sustainVal">45%</strong></span>
+            <input id="sustain" type="range" min="0" max="1" step="0.05" value="0.45" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>音量</span><strong id="volumeVal">85%</strong></span>
+            <input id="volume" type="range" min="0" max="1.2" step="0.05" value="0.85" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>音樂廳殘響</span><strong id="reverbVal">22%</strong></span>
+            <input id="reverb" type="range" min="0" max="0.6" step="0.02" value="0.22" />
+          </label>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { createMusicClient, DEFAULT_BASE_URLS, LocalStorageCache } from "./sdk/music-api.js";
+    import { MusicPlayer } from "./sdk/piano-player.js";
+
+    // 若同網域已有 ./api/v1/manifest.json（例如 GitHub Pages），優先使用同源端點並保留 CDN 備援
+    const api = createMusicClient({
+      baseUrls: [".", ...DEFAULT_BASE_URLS],
+      cache: new LocalStorageCache("java_music_demo:"),
+    });
+
+    const player = new MusicPlayer({ volume: 0.85, reverbMix: 0.22, tone: 0.48, sustain: 0.45 });
+
+    const el = {
+      status: document.getElementById("status"),
+      search: document.getElementById("search"),
+      category: document.getElementById("category"),
+      songCount: document.getElementById("songCount"),
+      songList: document.getElementById("songList"),
+      nowTitle: document.getElementById("nowTitle"),
+      nowSub: document.getElementById("nowSub"),
+      sampleBadge: document.getElementById("sampleBadge"),
+      versionSelect: document.getElementById("versionSelect"),
+      roll: document.getElementById("roll"),
+      seek: document.getElementById("seek"),
+      timeCurrent: document.getElementById("timeCurrent"),
+      timeTotal: document.getElementById("timeTotal"),
+      btnPrev: document.getElementById("btnPrev"),
+      btnPlay: document.getElementById("btnPlay"),
+      btnPause: document.getElementById("btnPause"),
+      btnStop: document.getElementById("btnStop"),
+      btnNext: document.getElementById("btnNext"),
+      btnAutoMode: document.getElementById("btnAutoMode"),
+      btnShuffle: document.getElementById("btnShuffle"),
+      btnRandomNow: document.getElementById("btnRandomNow"),
+      tempo: document.getElementById("tempo"),
+      tempoVal: document.getElementById("tempoVal"),
+      transpose: document.getElementById("transpose"),
+      transposeVal: document.getElementById("transposeVal"),
+      tone: document.getElementById("tone"),
+      toneVal: document.getElementById("toneVal"),
+      sustain: document.getElementById("sustain"),
+      sustainVal: document.getElementById("sustainVal"),
+      volume: document.getElementById("volume"),
+      volumeVal: document.getElementById("volumeVal"),
+      reverb: document.getElementById("reverb"),
+      reverbVal: document.getElementById("reverbVal"),
+    };
+
+    const BLACK_OFFSETS = new Set([1, 3, 6, 8, 10]);
+    const isBlack = (midi) => BLACK_OFFSETS.has(midi % 12);
+
+    // 建立 88 鍵位置對照表 (MIDI 21..108)
+    const whiteKeys = [];
+    for (let m = 21; m <= 108; m++) {
+      if (!isBlack(m)) whiteKeys.push(m);
+    }
+    const keyGeom = new Map();
+    function computeKeyGeom(width) {
+      keyGeom.clear();
+      const whiteW = width / whiteKeys.length;
+      const blackW = whiteW * 0.62;
+      let wIdx = 0;
+      for (let m = 21; m <= 108; m++) {
+        if (!isBlack(m)) {
+          keyGeom.set(m, { x: wIdx * whiteW, w: whiteW, black: false });
+          wIdx += 1;
+        } else {
+          keyGeom.set(m, { x: wIdx * whiteW - blackW / 2, w: blackW, black: true });
+        }
+      }
+    }
+
+    let currentSongDetail = null;
+    let selectedSongId = null;
+    let manualKeys = new Set();
+    let isSeeking = false;
+
+    function formatMs(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${String(r).padStart(2, "0")}`;
+    }
+
+    // Canvas 繪製即時瀑布流鋼琴捲簾 + 88 鍵盤
+    function drawLoop() {
+      const canvas = el.roll;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(300, Math.floor(rect.width * dpr));
+      const h = Math.max(220, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const ctx = canvas.getContext("2d");
+      computeKeyGeom(w);
+
+      const kbHeight = Math.round(h * 0.23);
+      const rollHeight = h - kbHeight;
+      const windowMs = 2600; // 提前顯示 2.6 秒音符
+      const pxPerMs = rollHeight / windowMs;
+
+      ctx.fillStyle = "#070b13";
+      ctx.fillRect(0, 0, w, h);
+
+      // 垂直八度格線
+      ctx.strokeStyle = "rgba(255,255,255,0.05)";
+      ctx.lineWidth = 1;
+      for (let m = 24; m <= 108; m += 12) {
+        const g = keyGeom.get(m);
+        if (g) {
+          ctx.beginPath();
+          ctx.moveTo(g.x, 0);
+          ctx.lineTo(g.x, rollHeight);
+          ctx.stroke();
+        }
+      }
+
+      const state = player.getState();
+      const nowMs = state.currentTimeMs;
+      const notes = player.getNotes();
+      const transpose = state.transpose;
+      const activeMidi = new Set(manualKeys);
+
+      // 繪製掉落音符塊
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        const endMs = n.startTimeMs + n.durationMs;
+        if (endMs < nowMs - 80) continue;
+        if (n.startTimeMs > nowMs + windowMs) break;
+
+        const midi = Math.max(21, Math.min(108, n.pitch + transpose));
+        const g = keyGeom.get(midi);
+        if (!g) continue;
+
+        const yBottom = rollHeight - (n.startTimeMs - nowMs) * pxPerMs;
+        const yTop = rollHeight - (endMs - nowMs) * pxPerMs;
+        const barH = Math.max(4 * dpr, yBottom - yTop);
+        const y = Math.min(rollHeight, yBottom) - Math.max(0, Math.min(barH, yBottom));
+
+        const isActive = n.startTimeMs <= nowMs && endMs >= nowMs && state.status === "playing";
+        if (isActive) activeMidi.add(midi);
+
+        const hue = g.black ? 168 : 216;
+        const light = isActive ? 68 : 48 + (n.velocity / 127) * 16;
+        ctx.fillStyle = `hsl(${hue}, 88%, ${light}%)`;
+        const pad = Math.max(1, g.w * 0.08);
+        ctx.beginPath();
+        ctx.roundRect(g.x + pad, yTop, Math.max(2, g.w - pad * 2), barH, 3 * dpr);
+        ctx.fill();
+      }
+
+      // 繪製白鍵
+      for (let m = 21; m <= 108; m++) {
+        const g = keyGeom.get(m);
+        if (g.black) continue;
+        const active = activeMidi.has(m);
+        ctx.fillStyle = active ? "#72a0ff" : "#eef2ff";
+        ctx.fillRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
+        ctx.strokeStyle = "#1b243b";
+        ctx.strokeRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
+      }
+      // 繪製黑鍵
+      const blackH = kbHeight * 0.62;
+      for (let m = 21; m <= 108; m++) {
+        const g = keyGeom.get(m);
+        if (!g.black) continue;
+        const active = activeMidi.has(m);
+        ctx.fillStyle = active ? "#38d9a9" : "#111827";
+        ctx.fillRect(g.x, rollHeight, g.w, blackH);
+        ctx.strokeStyle = "#060911";
+        ctx.strokeRect(g.x, rollHeight, g.w, blackH);
+      }
+
+      if (!isSeeking && state.durationMs > 0) {
+        el.seek.value = String(Math.round((nowMs / state.durationMs) * 1000));
+        el.timeCurrent.textContent = formatMs(nowMs);
+      }
+
+      requestAnimationFrame(drawLoop);
+    }
+
+    // 允許滑鼠點擊底部鋼琴鍵試聽
+    el.roll.addEventListener("pointerdown", async (ev) => {
+      const rect = el.roll.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const x = (ev.clientX - rect.left) * dpr;
+      const y = (ev.clientY - rect.top) * dpr;
+      const kbY = el.roll.height * 0.77;
+      if (y < kbY) return;
+
+      let hitMidi = null;
+      // 先檢查黑鍵（在上層）
+      if (y <= kbY + el.roll.height * 0.23 * 0.62) {
+        for (let m = 21; m <= 108; m++) {
+          const g = keyGeom.get(m);
+          if (g?.black && x >= g.x && x <= g.x + g.w) { hitMidi = m; break; }
+        }
+      }
+      if (hitMidi === null) {
+        for (let m = 21; m <= 108; m++) {
+          const g = keyGeom.get(m);
+          if (g && !g.black && x >= g.x && x <= g.x + g.w) { hitMidi = m; break; }
+        }
+      }
+      if (hitMidi !== null) {
+        await player.synth.resume();
+        player.synth.triggerNote({ pitch: hitMidi, velocity: 96, durationSec: 0.65 });
+        manualKeys.add(hitMidi);
+        setTimeout(() => manualKeys.delete(hitMidi), 220);
+      }
+    });
+
+    const AUTO_MODES = ["all", "one", "off"]; // all=自動連播, one=單曲循環, off=播完停止
+    let autoMode = localStorage.getItem("java_music_demo:autoMode") || "all";
+    if (!AUTO_MODES.includes(autoMode)) autoMode = "all";
+    let shuffleEnabled = localStorage.getItem("java_music_demo:shuffle") === "1";
+    const playHistory = [];
+    let shuffleBag = [];
+
+    function syncPlaybackModeButtons() {
+      const modeLabels = {
+        all: "🔁 自動連播",
+        one: "🔂 單曲循環",
+        off: "⏹ 播完停止",
+      };
+      el.btnAutoMode.textContent = modeLabels[autoMode];
+      el.btnAutoMode.classList.toggle("active", autoMode !== "off");
+
+      el.btnShuffle.textContent = shuffleEnabled ? "🔀 隨機播放：開" : "🔀 隨機播放：關";
+      el.btnShuffle.classList.toggle("active", shuffleEnabled);
+    }
+    syncPlaybackModeButtons();
+
+    function syncButtons() {
+      const s = player.getState();
+      const loaded = s.status !== "idle";
+      const hasSongs = cachedSongs.length > 0;
+      el.btnPlay.disabled = !loaded || s.status === "playing";
+      el.btnPause.disabled = s.status !== "playing";
+      el.btnStop.disabled = !loaded || (s.status === "ready" && s.currentTimeMs === 0);
+      el.btnPrev.disabled = !hasSongs;
+      el.btnNext.disabled = !hasSongs;
+      el.btnRandomNow.disabled = !hasSongs;
+      el.seek.disabled = !loaded;
+      el.timeTotal.textContent = formatMs(s.durationMs);
+    }
+
+    function pickNextSongId({ random = shuffleEnabled } = {}) {
+      if (!cachedSongs.length) return null;
+      if (cachedSongs.length === 1) return cachedSongs[0].id;
+
+      if (random) {
+        const poolIds = new Set(cachedSongs.map((s) => s.id));
+        shuffleBag = shuffleBag.filter((id) => poolIds.has(id) && id !== selectedSongId);
+        if (shuffleBag.length === 0) {
+          shuffleBag = cachedSongs.map((s) => s.id).filter((id) => id !== selectedSongId);
+          for (let i = shuffleBag.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffleBag[i], shuffleBag[j]] = [shuffleBag[j], shuffleBag[i]];
+          }
+        }
+        return shuffleBag.pop() ?? cachedSongs[0].id;
+      }
+
+      const curIdx = cachedSongs.findIndex((s) => s.id === selectedSongId);
+      const nextIdx = curIdx >= 0 ? (curIdx + 1) % cachedSongs.length : 0;
+      return cachedSongs[nextIdx].id;
+    }
+
+    async function playNext({ random = shuffleEnabled } = {}) {
+      const nextId = pickNextSongId({ random });
+      if (nextId) await selectSong(nextId, true);
+    }
+
+    async function playPrev() {
+      if (!cachedSongs.length) return;
+      while (playHistory.length > 0) {
+        const prevId = playHistory.pop();
+        if (prevId && prevId !== selectedSongId && cachedSongs.some((s) => s.id === prevId)) {
+          await selectSong(prevId, true, { recordHistory: false });
+          return;
+        }
+      }
+      const curIdx = cachedSongs.findIndex((s) => s.id === selectedSongId);
+      const prevIdx = curIdx > 0 ? curIdx - 1 : cachedSongs.length - 1;
+      await selectSong(cachedSongs[prevIdx].id, true, { recordHistory: false });
+    }
+
+    player.addEventListener("statechange", syncButtons);
+    player.addEventListener("ended", async () => {
+      syncButtons();
+      if (autoMode === "one") {
+        await player.seek(0);
+        await player.play();
+      } else if (autoMode === "all") {
+        await playNext();
+      }
+    });
+
+    let selectionToken = 0;
+    async function selectSong(id, autoPlay = false, { recordHistory = true } = {}) {
+      const token = ++selectionToken;
+      if (recordHistory && selectedSongId && selectedSongId !== id) {
+        playHistory.push(selectedSongId);
+        if (playHistory.length > 50) playHistory.shift();
+      }
+      selectedSongId = id;
+      await renderSongList();
+      if (token !== selectionToken) return;
+      el.nowTitle.textContent = "載入音符中...";
+      const detail = await api.getSong(id);
+      if (token !== selectionToken) return;
+      currentSongDetail = detail;
+
+      el.versionSelect.innerHTML = "";
+      currentSongDetail.versions.forEach((v, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = `${v.name} (${v.noteCount} 音符 · ${formatMs(v.durationMs)})`;
+        el.versionSelect.appendChild(opt);
+      });
+      el.versionSelect.disabled = false;
+      loadVersion(0, autoPlay);
+    }
+
+    function loadVersion(verIdx, autoPlay = false) {
+      if (!currentSongDetail) return;
+      const state = player.load(currentSongDetail, verIdx);
+      el.nowTitle.textContent = currentSongDetail.title;
+      el.nowSub.textContent =
+        `分類：${currentSongDetail.categories.join("、")} · 版本：${state.version.name} · ${state.version.noteCount} 顆音符`;
+      el.seek.value = "0";
+      el.timeCurrent.textContent = "0:00";
+      syncButtons();
+      if (autoPlay) player.play();
+    }
+
+    let cachedSongs = [];
+    async function renderSongList() {
+      const items = await api.searchSongs(el.search.value, {
+        category: el.category.value || undefined,
+      });
+      cachedSongs = items;
+      el.songCount.textContent = `顯示 ${items.length} 首曲目`;
+      el.songList.innerHTML = "";
+
+      for (const s of items) {
+        const btn = document.createElement("button");
+        btn.className = "song-item" + (s.id === selectedSongId ? " active" : "");
+        btn.type = "button";
+        const t = document.createElement("span");
+        t.className = "song-title";
+        t.textContent = s.title;
+        const m = document.createElement("span");
+        m.className = "song-meta";
+        m.textContent = `${s.categories.join(" / ")} · ${s.versions.map((v) => v.name).join(", ")}`;
+        btn.append(t, m);
+        btn.addEventListener("click", () => selectSong(s.id, true));
+        el.songList.appendChild(btn);
+        if (s.id === selectedSongId) {
+          btn.scrollIntoView({ block: "nearest" });
+        }
+      }
+      syncButtons();
+    }
+
+    // 綁定控制元件
+    el.search.addEventListener("input", renderSongList);
+    el.category.addEventListener("change", renderSongList);
+    el.versionSelect.addEventListener("change", () =>
+      loadVersion(Number(el.versionSelect.value), true)
+    );
+    el.btnPrev.addEventListener("click", () => playPrev());
+    el.btnPlay.addEventListener("click", () => player.play());
+    el.btnPause.addEventListener("click", () => player.pause());
+    el.btnStop.addEventListener("click", () => player.stop());
+    el.btnNext.addEventListener("click", () => playNext());
+    el.btnRandomNow.addEventListener("click", () => playNext({ random: true }));
+    el.btnAutoMode.addEventListener("click", () => {
+      autoMode = AUTO_MODES[(AUTO_MODES.indexOf(autoMode) + 1) % AUTO_MODES.length];
+      localStorage.setItem("java_music_demo:autoMode", autoMode);
+      syncPlaybackModeButtons();
+    });
+    el.btnShuffle.addEventListener("click", () => {
+      shuffleEnabled = !shuffleEnabled;
+      localStorage.setItem("java_music_demo:shuffle", shuffleEnabled ? "1" : "0");
+      syncPlaybackModeButtons();
+    });
+
+    el.seek.addEventListener("input", () => {
+      isSeeking = true;
+      const dur = player.getState().durationMs;
+      el.timeCurrent.textContent = formatMs((Number(el.seek.value) / 1000) * dur);
+    });
+    el.seek.addEventListener("change", async () => {
+      const dur = player.getState().durationMs;
+      await player.seek((Number(el.seek.value) / 1000) * dur);
+      isSeeking = false;
+    });
+
+    el.tempo.addEventListener("input", () => {
+      const v = Number(el.tempo.value);
+      el.tempoVal.textContent = `${v.toFixed(2)}x`;
+      player.setTempo(v);
+    });
+    el.transpose.addEventListener("input", () => {
+      const v = Number(el.transpose.value);
+      el.transposeVal.textContent = v > 0 ? `+${v}` : String(v);
+      player.setTranspose(v);
+    });
+    el.tone.addEventListener("input", () => {
+      const v = Number(el.tone.value);
+      el.toneVal.textContent = `${Math.round(v * 100)}%`;
+      player.setTone(v);
+    });
+    el.sustain.addEventListener("input", () => {
+      const v = Number(el.sustain.value);
+      el.sustainVal.textContent = `${Math.round(v * 100)}%`;
+      player.setSustain(v);
+    });
+    el.volume.addEventListener("input", () => {
+      const v = Number(el.volume.value);
+      el.volumeVal.textContent = `${Math.round(v * 100)}%`;
+      player.setVolume(v);
+    });
+    el.reverb.addEventListener("input", () => {
+      const v = Number(el.reverb.value);
+      el.reverbVal.textContent = `${Math.round(v * 100)}%`;
+      player.setReverb(v);
+    });
+
+    function updateSampleBadge() {
+      const p = player.synth.sampleProgress;
+      if (p.ready) {
+        el.sampleBadge.textContent = `🎹 Yamaha C5 原聲鋼琴已就緒 (${p.loaded}/${p.total})`;
+        el.sampleBadge.style.borderColor = "rgba(56, 217, 169, 0.55)";
+      } else if (p.loaded > 0) {
+        el.sampleBadge.textContent = `🎹 原聲取樣載入中 (${p.loaded}/${p.total})`;
+      }
+    }
+    player.synth.addEventListener("sampleloadprogress", updateSampleBadge);
+    player.synth.addEventListener("sampleready", updateSampleBadge);
+    updateSampleBadge();
+
+    // 初始化曲庫
+    requestAnimationFrame(drawLoop);
+    try {
+      const manifest = await api.getManifest();
+      el.status.textContent =
+        `API v${manifest.apiVersion} · ${manifest.counts.categories} 分類 · ` +
+        `${manifest.counts.songs} 曲目 · ${manifest.counts.versions} 版本 · ` +
+        `${manifest.counts.notes.toLocaleString()} 音符`;
+
+      const cats = await api.getCategories();
+      for (const c of cats) {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        opt.textContent = `${c.name} (${c.songCount})`;
+        el.category.appendChild(opt);
+      }
+
+      await renderSongList();
+      // 預設載入第一首（不自動播，等待使用者點擊播放以通過瀏覽器音訊政策）
+      const defaultHit = cachedSongs.find((s) => s.title === "晴天") ?? cachedSongs[0];
+      if (defaultHit) await selectSong(defaultHit.id, false);
+    } catch (err) {
+      el.status.textContent = `載入曲庫失敗：${err.message}`;
+    }
+  </script>
+</body>
+</html>
