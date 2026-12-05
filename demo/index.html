@@ -91,6 +91,12 @@
       border-color: transparent;
       font-weight: 600;
     }
+    button.toggle.active {
+      background: rgba(56, 217, 169, 0.16);
+      border-color: var(--accent-2);
+      color: var(--accent-2);
+      font-weight: 600;
+    }
 
     .song-list {
       overflow-y: auto;
@@ -259,9 +265,14 @@
         </div>
 
         <div class="controls-row">
+          <button id="btnPrev" disabled title="上一首">⏮ 上一首</button>
           <button id="btnPlay" class="primary" disabled>▶ 播放</button>
           <button id="btnPause" disabled>⏸ 暫停</button>
           <button id="btnStop" disabled>⏹ 停止</button>
+          <button id="btnNext" disabled title="下一首">⏭ 下一首</button>
+          <button id="btnAutoMode" class="toggle active" type="button" title="切換播完後的自動播放行為">🔁 自動連播</button>
+          <button id="btnShuffle" class="toggle" type="button" title="開啟或關閉隨機播放">🔀 隨機播放：關</button>
+          <button id="btnRandomNow" disabled type="button" title="立即隨機挑選一首播放">🎲 隨機一首</button>
         </div>
 
         <div class="sliders">
@@ -320,9 +331,14 @@
       seek: document.getElementById("seek"),
       timeCurrent: document.getElementById("timeCurrent"),
       timeTotal: document.getElementById("timeTotal"),
+      btnPrev: document.getElementById("btnPrev"),
       btnPlay: document.getElementById("btnPlay"),
       btnPause: document.getElementById("btnPause"),
       btnStop: document.getElementById("btnStop"),
+      btnNext: document.getElementById("btnNext"),
+      btnAutoMode: document.getElementById("btnAutoMode"),
+      btnShuffle: document.getElementById("btnShuffle"),
+      btnRandomNow: document.getElementById("btnRandomNow"),
       tempo: document.getElementById("tempo"),
       tempoVal: document.getElementById("tempoVal"),
       transpose: document.getElementById("transpose"),
@@ -504,23 +520,107 @@
       }
     });
 
+    const AUTO_MODES = ["all", "one", "off"]; // all=自動連播, one=單曲循環, off=播完停止
+    let autoMode = localStorage.getItem("java_music_demo:autoMode") || "all";
+    if (!AUTO_MODES.includes(autoMode)) autoMode = "all";
+    let shuffleEnabled = localStorage.getItem("java_music_demo:shuffle") === "1";
+    const playHistory = [];
+    let shuffleBag = [];
+
+    function syncPlaybackModeButtons() {
+      const modeLabels = {
+        all: "🔁 自動連播",
+        one: "🔂 單曲循環",
+        off: "⏹ 播完停止",
+      };
+      el.btnAutoMode.textContent = modeLabels[autoMode];
+      el.btnAutoMode.classList.toggle("active", autoMode !== "off");
+
+      el.btnShuffle.textContent = shuffleEnabled ? "🔀 隨機播放：開" : "🔀 隨機播放：關";
+      el.btnShuffle.classList.toggle("active", shuffleEnabled);
+    }
+    syncPlaybackModeButtons();
+
     function syncButtons() {
       const s = player.getState();
       const loaded = s.status !== "idle";
+      const hasSongs = cachedSongs.length > 0;
       el.btnPlay.disabled = !loaded || s.status === "playing";
       el.btnPause.disabled = s.status !== "playing";
       el.btnStop.disabled = !loaded || (s.status === "ready" && s.currentTimeMs === 0);
+      el.btnPrev.disabled = !hasSongs;
+      el.btnNext.disabled = !hasSongs;
+      el.btnRandomNow.disabled = !hasSongs;
       el.seek.disabled = !loaded;
       el.timeTotal.textContent = formatMs(s.durationMs);
     }
-    player.addEventListener("statechange", syncButtons);
-    player.addEventListener("ended", syncButtons);
 
-    async function selectSong(id, autoPlay = false) {
+    function pickNextSongId({ random = shuffleEnabled } = {}) {
+      if (!cachedSongs.length) return null;
+      if (cachedSongs.length === 1) return cachedSongs[0].id;
+
+      if (random) {
+        const poolIds = new Set(cachedSongs.map((s) => s.id));
+        shuffleBag = shuffleBag.filter((id) => poolIds.has(id) && id !== selectedSongId);
+        if (shuffleBag.length === 0) {
+          shuffleBag = cachedSongs.map((s) => s.id).filter((id) => id !== selectedSongId);
+          for (let i = shuffleBag.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffleBag[i], shuffleBag[j]] = [shuffleBag[j], shuffleBag[i]];
+          }
+        }
+        return shuffleBag.pop() ?? cachedSongs[0].id;
+      }
+
+      const curIdx = cachedSongs.findIndex((s) => s.id === selectedSongId);
+      const nextIdx = curIdx >= 0 ? (curIdx + 1) % cachedSongs.length : 0;
+      return cachedSongs[nextIdx].id;
+    }
+
+    async function playNext({ random = shuffleEnabled } = {}) {
+      const nextId = pickNextSongId({ random });
+      if (nextId) await selectSong(nextId, true);
+    }
+
+    async function playPrev() {
+      if (!cachedSongs.length) return;
+      while (playHistory.length > 0) {
+        const prevId = playHistory.pop();
+        if (prevId && prevId !== selectedSongId && cachedSongs.some((s) => s.id === prevId)) {
+          await selectSong(prevId, true, { recordHistory: false });
+          return;
+        }
+      }
+      const curIdx = cachedSongs.findIndex((s) => s.id === selectedSongId);
+      const prevIdx = curIdx > 0 ? curIdx - 1 : cachedSongs.length - 1;
+      await selectSong(cachedSongs[prevIdx].id, true, { recordHistory: false });
+    }
+
+    player.addEventListener("statechange", syncButtons);
+    player.addEventListener("ended", async () => {
+      syncButtons();
+      if (autoMode === "one") {
+        await player.seek(0);
+        await player.play();
+      } else if (autoMode === "all") {
+        await playNext();
+      }
+    });
+
+    let selectionToken = 0;
+    async function selectSong(id, autoPlay = false, { recordHistory = true } = {}) {
+      const token = ++selectionToken;
+      if (recordHistory && selectedSongId && selectedSongId !== id) {
+        playHistory.push(selectedSongId);
+        if (playHistory.length > 50) playHistory.shift();
+      }
       selectedSongId = id;
-      renderSongList();
+      await renderSongList();
+      if (token !== selectionToken) return;
       el.nowTitle.textContent = "載入音符中...";
-      currentSongDetail = await api.getSong(id);
+      const detail = await api.getSong(id);
+      if (token !== selectionToken) return;
+      currentSongDetail = detail;
 
       el.versionSelect.innerHTML = "";
       currentSongDetail.versions.forEach((v, idx) => {
@@ -567,7 +667,11 @@
         btn.append(t, m);
         btn.addEventListener("click", () => selectSong(s.id, true));
         el.songList.appendChild(btn);
+        if (s.id === selectedSongId) {
+          btn.scrollIntoView({ block: "nearest" });
+        }
       }
+      syncButtons();
     }
 
     // 綁定控制元件
@@ -576,9 +680,22 @@
     el.versionSelect.addEventListener("change", () =>
       loadVersion(Number(el.versionSelect.value), true)
     );
+    el.btnPrev.addEventListener("click", () => playPrev());
     el.btnPlay.addEventListener("click", () => player.play());
     el.btnPause.addEventListener("click", () => player.pause());
     el.btnStop.addEventListener("click", () => player.stop());
+    el.btnNext.addEventListener("click", () => playNext());
+    el.btnRandomNow.addEventListener("click", () => playNext({ random: true }));
+    el.btnAutoMode.addEventListener("click", () => {
+      autoMode = AUTO_MODES[(AUTO_MODES.indexOf(autoMode) + 1) % AUTO_MODES.length];
+      localStorage.setItem("java_music_demo:autoMode", autoMode);
+      syncPlaybackModeButtons();
+    });
+    el.btnShuffle.addEventListener("click", () => {
+      shuffleEnabled = !shuffleEnabled;
+      localStorage.setItem("java_music_demo:shuffle", shuffleEnabled ? "1" : "0");
+      syncPlaybackModeButtons();
+    });
 
     el.seek.addEventListener("input", () => {
       isSeeking = true;
