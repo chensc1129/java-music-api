@@ -1,10 +1,24 @@
 import type { MusicNote, RawMusicNoteTuple, SongDetail, SongVersion } from "./music-api.js";
 
+export const SALAMANDER_BASE_URL: string;
+
+export interface SampleProgress {
+  loaded: number;
+  total: number;
+  ready: boolean;
+}
+
 export interface PianoSynthesizerOptions {
   audioContext?: AudioContext;
+  sampleBaseUrl?: string;
+  engineMode?: "sample" | "synth";
+  autoPreload?: boolean;
   volume?: number;
   reverbMix?: number;
+  tone?: number;
+  sustain?: number;
   maxVoices?: number;
+  fetchImpl?: typeof fetch;
 }
 
 export interface TriggerNoteOptions {
@@ -14,12 +28,17 @@ export interface TriggerNoteOptions {
   when?: number | null;
 }
 
-export class PianoSynthesizer {
+export class PianoSynthesizer extends EventTarget {
   constructor(options?: PianoSynthesizerOptions);
   readonly audioContext: AudioContext;
+  readonly sampleProgress: SampleProgress;
+  preloadSamples(options?: { onProgress?: (progress: SampleProgress) => void }): Promise<SampleProgress>;
   resume(): Promise<AudioContext>;
   setVolume(value: number): void;
   setReverb(mix: number): void;
+  setTone(tone: number): void;
+  setSustain(sustain: number): void;
+  setEngineMode(mode: "sample" | "synth"): void;
   triggerNote(options: TriggerNoteOptions): { releaseAt(time: number, tau?: number): void };
   stopAll(): void;
 }
@@ -59,6 +78,8 @@ export class MusicPlayer extends EventTarget {
   setTranspose(semitones: number): void;
   setVolume(volume: number): void;
   setReverb(mix: number): void;
+  setTone(tone: number): void;
+  setSustain(sustain: number): void;
   getCurrentTimeMs(): number;
   getNotes(): MusicNote[];
   getState(): MusicPlayerState;

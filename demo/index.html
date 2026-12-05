@@ -238,9 +238,10 @@
       <div class="now-playing">
         <div>
           <div id="nowTitle" class="now-title">請從左側選擇一首曲目</div>
-          <div id="nowSub" class="now-sub">採用 Web Audio 雙弦波表 + 動態濾波器 + 音樂廳殘響模擬平台鋼琴音色</div>
+          <div id="nowSub" class="now-sub">採用 Yamaha C5 原聲平台鋼琴錄音取樣 + 毛氈動態低通濾波 + 高音等響度柔化調音</div>
         </div>
-        <div>
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+          <span id="sampleBadge" class="song-meta" style="padding:0.35rem 0.6rem;border-radius:999px;background:var(--panel-2);border:1px solid var(--border);">🎹 原聲取樣載入中...</span>
           <select id="versionSelect" disabled></select>
         </div>
       </div>
@@ -273,12 +274,20 @@
             <input id="transpose" type="range" min="-12" max="12" step="1" value="0" />
           </label>
           <label class="slider-box">
+            <span class="slider-head"><span>音色 (溫潤↔明亮)</span><strong id="toneVal">48%</strong></span>
+            <input id="tone" type="range" min="0" max="1" step="0.02" value="0.48" />
+          </label>
+          <label class="slider-box">
+            <span class="slider-head"><span>延音踏板</span><strong id="sustainVal">45%</strong></span>
+            <input id="sustain" type="range" min="0" max="1" step="0.05" value="0.45" />
+          </label>
+          <label class="slider-box">
             <span class="slider-head"><span>音量</span><strong id="volumeVal">85%</strong></span>
             <input id="volume" type="range" min="0" max="1.2" step="0.05" value="0.85" />
           </label>
           <label class="slider-box">
-            <span class="slider-head"><span>音樂廳殘響</span><strong id="reverbVal">24%</strong></span>
-            <input id="reverb" type="range" min="0" max="0.6" step="0.02" value="0.24" />
+            <span class="slider-head"><span>音樂廳殘響</span><strong id="reverbVal">22%</strong></span>
+            <input id="reverb" type="range" min="0" max="0.6" step="0.02" value="0.22" />
           </label>
         </div>
       </div>
@@ -295,7 +304,7 @@
       cache: new LocalStorageCache("java_music_demo:"),
     });
 
-    const player = new MusicPlayer({ volume: 0.85, reverbMix: 0.24 });
+    const player = new MusicPlayer({ volume: 0.85, reverbMix: 0.22, tone: 0.48, sustain: 0.45 });
 
     const el = {
       status: document.getElementById("status"),
@@ -305,6 +314,7 @@
       songList: document.getElementById("songList"),
       nowTitle: document.getElementById("nowTitle"),
       nowSub: document.getElementById("nowSub"),
+      sampleBadge: document.getElementById("sampleBadge"),
       versionSelect: document.getElementById("versionSelect"),
       roll: document.getElementById("roll"),
       seek: document.getElementById("seek"),
@@ -317,6 +327,10 @@
       tempoVal: document.getElementById("tempoVal"),
       transpose: document.getElementById("transpose"),
       transposeVal: document.getElementById("transposeVal"),
+      tone: document.getElementById("tone"),
+      toneVal: document.getElementById("toneVal"),
+      sustain: document.getElementById("sustain"),
+      sustainVal: document.getElementById("sustainVal"),
       volume: document.getElementById("volume"),
       volumeVal: document.getElementById("volumeVal"),
       reverb: document.getElementById("reverb"),
@@ -587,6 +601,16 @@
       el.transposeVal.textContent = v > 0 ? `+${v}` : String(v);
       player.setTranspose(v);
     });
+    el.tone.addEventListener("input", () => {
+      const v = Number(el.tone.value);
+      el.toneVal.textContent = `${Math.round(v * 100)}%`;
+      player.setTone(v);
+    });
+    el.sustain.addEventListener("input", () => {
+      const v = Number(el.sustain.value);
+      el.sustainVal.textContent = `${Math.round(v * 100)}%`;
+      player.setSustain(v);
+    });
     el.volume.addEventListener("input", () => {
       const v = Number(el.volume.value);
       el.volumeVal.textContent = `${Math.round(v * 100)}%`;
@@ -597,6 +621,19 @@
       el.reverbVal.textContent = `${Math.round(v * 100)}%`;
       player.setReverb(v);
     });
+
+    function updateSampleBadge() {
+      const p = player.synth.sampleProgress;
+      if (p.ready) {
+        el.sampleBadge.textContent = `🎹 Yamaha C5 原聲鋼琴已就緒 (${p.loaded}/${p.total})`;
+        el.sampleBadge.style.borderColor = "rgba(56, 217, 169, 0.55)";
+      } else if (p.loaded > 0) {
+        el.sampleBadge.textContent = `🎹 原聲取樣載入中 (${p.loaded}/${p.total})`;
+      }
+    }
+    player.synth.addEventListener("sampleloadprogress", updateSampleBadge);
+    player.synth.addEventListener("sampleready", updateSampleBadge);
+    updateSampleBadge();
 
     // 初始化曲庫
     requestAnimationFrame(drawLoop);
