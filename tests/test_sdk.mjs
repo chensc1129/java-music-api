@@ -8,6 +8,7 @@ import {
   MemoryCacheStorage,
   MusicApiError,
 } from "../sdk/music-api.js";
+import { MusicPlayer } from "../sdk/piano-player.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const DIST_DIR = path.join(REPO_ROOT, "dist");
@@ -246,3 +247,90 @@ test("錯誤處理：找不到曲目或全部端點失效拋出 MusicApiError", 
 
   await assert.rejects(() => failingClient.getIndex(), MusicApiError);
 });
+
+test("播放演示建置：dist/index.html 與 sdk/piano-player.js 路徑正確", () => {
+  assert.ok(fs.existsSync(path.join(DIST_DIR, "sdk/piano-player.js")));
+  const html = fs.readFileSync(path.join(DIST_DIR, "index.html"), "utf8");
+  assert.ok(html.includes("./sdk/music-api.js"));
+  assert.ok(html.includes("./sdk/piano-player.js"));
+  assert.ok(!html.includes("../sdk/"));
+});
+
+test("MusicPlayer 支援載入、前瞻排程播歌、調速、移調、跳轉與暫停/停止", async () => {
+  const triggered = [];
+  let ctxTime = 1.0;
+  let stopAllCount = 0;
+
+  const mockSynth = {
+    get audioContext() {
+      return { currentTime: ctxTime };
+    },
+    async resume() {
+      return this.audioContext;
+    },
+    triggerNote(note) {
+      triggered.push(note);
+      return { releaseAt() {} };
+    },
+    stopAll() {
+      stopAllCount += 1;
+    },
+    setVolume() {},
+    setReverb() {},
+  };
+
+  const player = new MusicPlayer({
+    synthesizer: mockSynth,
+    lookaheadSec: 0.5,
+    scheduleIntervalMs: 10,
+  });
+
+  const state = player.load({
+    id: "test-song",
+    title: "Test Piano",
+    categories: ["Test"],
+    tickMs: 50,
+    versions: [
+      {
+        name: "原版",
+        notes: [
+          [0, 60, 90, 4],  // 0ms, C4, dur 200ms
+          [4, 64, 80, 4],  // 200ms, E4
+          [20, 67, 100, 8], // 1000ms, G4
+        ],
+      },
+    ],
+  });
+
+  assert.equal(state.status, "ready");
+  assert.equal(state.version.noteCount, 3);
+  assert.equal(state.durationMs, 1400);
+
+  try {
+    player.setTranspose(2);
+    player.setTempo(1.0);
+    await player.play();
+
+    // 前瞻 0.5s 應觸發 0ms 與 200ms 兩顆音符，並加上 +2 半音移調
+    assert.equal(triggered.length, 2);
+    assert.equal(triggered[0].pitch, 62);
+    assert.equal(triggered[1].pitch, 66);
+
+    // 模擬跳轉到 950ms 並再往前推進時鐘
+    ctxTime = 1.2;
+    await player.seek(950);
+    assert.equal(triggered.length, 3);
+    assert.equal(triggered[2].pitch, 69);
+
+    player.pause();
+    assert.equal(player.getState().status, "paused");
+
+    player.stop();
+    assert.equal(player.getState().status, "ready");
+    assert.equal(player.getCurrentTimeMs(), 0);
+    assert.ok(stopAllCount >= 2);
+  } finally {
+    player.stop();
+  }
+});
+

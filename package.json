@@ -9,6 +9,10 @@
     ".": {
       "types": "./sdk/music-api.d.ts",
       "default": "./sdk/music-api.js"
+    },
+    "./player": {
+      "types": "./sdk/piano-player.d.ts",
+      "default": "./sdk/piano-player.js"
     }
   },
   "files": [

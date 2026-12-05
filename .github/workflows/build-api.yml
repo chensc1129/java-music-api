@@ -8,6 +8,7 @@ on:
       - "songs_java.bin.gz"
       - "scripts/**"
       - "sdk/**"
+      - "demo/**"
       - "tests/**"
       - "package.json"
       - ".github/workflows/build-api.yml"

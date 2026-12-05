@@ -373,7 +373,13 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
             shutil.copytree(sdk_src, sdk_dst)
         shutil.copy2(input_path, out_dir / input_path.name)
         (out_dir / ".nojekyll").write_text("", encoding="utf-8")
-        (out_dir / "index.html").write_text(SITE_HTML, encoding="utf-8")
+
+        demo_html = repo_root / "demo" / "index.html"
+        if demo_html.exists():
+            html = demo_html.read_text(encoding="utf-8").replace("../sdk/", "./sdk/")
+            (out_dir / "index.html").write_text(html, encoding="utf-8")
+        else:
+            (out_dir / "index.html").write_text(SITE_HTML, encoding="utf-8")
 
     return manifest
 
