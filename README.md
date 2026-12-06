@@ -8,11 +8,11 @@
 - **原始二進位檔（[`songs_java.bin.gz`](./songs_java.bin.gz)）**：適合 Java（如 Minecraft 模組／外掛）、Python 或需一次載入全曲庫的用戶端。
 
 目前曲庫統計（`main` 分支）：
-- **分類數**：26 個
-- **曲目數**：202 首
-- **編曲版本數**：309 個
-- **總音符數**：657,663 個
-- **原始二進位大小**：壓縮後約 1.76 MB（GZIP 解壓後約 2.52 MB）
+- **分類數**：27 個
+- **曲目數**：221 首
+- **編曲版本數**：335 個
+- **總音符數**：747,740 個
+- **原始二進位大小**：壓縮後約 2.00 MB（GZIP 解壓後約 2.86 MB）
 
 ---
 
@@ -27,7 +27,7 @@
 | 端點 | 用途 | jsDelivr CDN URL（`gh-pages`） |
 | :--- | :--- | :--- |
 | **Manifest** | 版本、SHA-256 與曲目統計 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/manifest.json` |
-| **曲庫索引** | 全部分類與 202 首歌之中繼資料（約 57 KB，不含音符） | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/index.json` |
+| **曲庫索引** | 全部分類與 221 首歌之中繼資料（約 63 KB，不含音符） | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/index.json` |
 | **分類列表** | 依分類整理各分類底下曲目 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/categories.json` |
 | **單曲詳情** | 按需抓取指定歌曲完整版本與音符序列 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/songs/{id}.json` |
 
@@ -116,7 +116,7 @@ console.log(song.title, song.versions[0].notes[0]);
 | **版本檢查（Commits API）** | `https://api.github.com/repos/chensc1129/java-music-api/commits/main` | 取得最新 `sha` 與更新時間，判斷是否需要重新下載 |
 
 > **連線建議：**
-> 1. 請在用戶端實作**本地快取**，並搭配 HTTP `ETag` / `If-None-Match` 標頭，若伺服器回傳 `304 Not Modified` 就直接使用本地快取，避免重複下載 1.76 MB 檔案。
+> 1. 請在用戶端實作**本地快取**，並搭配 HTTP `ETag` / `If-None-Match` 標頭，若伺服器回傳 `304 Not Modified` 就直接使用本地快取，避免重複下載 2.00 MB 檔案。
 > 2. 若用戶端同時連線數高（例如公開發布的模組或 App），優先使用 **jsDelivr CDN** 或自行架設快取代理。
 > 3. 建議連線逾時（Connect Timeout）設為 `10s`，讀取逾時（Read Timeout）設為 `30s`，並開啟自動跟隨重新導向（Follow Redirects）。
 
