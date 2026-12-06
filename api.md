@@ -70,7 +70,7 @@ const manifest = await res.json();
 ```json
 {
   "apiVersion": "1.0.0",
-  "generatedAt": "2026-12-06T15:06:18Z",
+  "generatedAt": "2026-12-06T15:31:38Z",
   "sourceFile": "songs_java.bin.gz",
   "sourceSha256": "99643b78631f2051da04b319010cd9d35a6d31844be65c28c960c1ca07ef7f2b",
   "tickMs": 50,
@@ -374,7 +374,7 @@ const manifest = await api.getManifest();
 ```javascript
 {
   apiVersion: "1.0.0",
-  generatedAt: "2026-12-06T15:06:18Z",
+  generatedAt: "2026-12-06T15:31:38Z",
   sourceFile: "songs_java.bin.gz",
   sourceSha256: "99643b78631f2051da04b319010cd9d35a6d31844be65c28c960c1ca07ef7f2b",
   tickMs: 50,
@@ -651,7 +651,7 @@ if (update.updated) {
   latestSha: "99643b78631f2051da04b319010cd9d35a6d31844be65c28c960c1ca07ef7f2b",
   manifest: {
     apiVersion: "1.0.0",
-    generatedAt: "2026-12-06T15:06:18Z",
+    generatedAt: "2026-12-06T15:31:38Z",
     sourceFile: "songs_java.bin.gz",
     sourceSha256: "99643b78631f2051da04b319010cd9d35a6d31844be65c28c960c1ca07ef7f2b",
     tickMs: 50,
