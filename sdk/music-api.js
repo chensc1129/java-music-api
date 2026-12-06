@@ -8,8 +8,8 @@
  */
 
 export const DEFAULT_BASE_URLS = Object.freeze([
-  "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages",
   "https://chensc1129.github.io/java-music-api",
+  "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages",
   "https://raw.githubusercontent.com/chensc1129/java-music-api/gh-pages",
 ]);
 

@@ -61,6 +61,21 @@ jobs:
           git commit -m "deploy: static JSON API for ${GITHUB_SHA::7}"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
 
+      - name: Purge jsDelivr CDN cache for core endpoints
+        run: |
+          for p in \
+            "gh-pages/api/v1/manifest.json" \
+            "gh-pages/api/v1/index.json" \
+            "gh-pages/api/v1/categories.json" \
+            "gh-pages/index.html" \
+            "gh-pages/sdk/music-api.js" \
+            "gh-pages/sdk/piano-player.js" \
+            "main/songs_java.bin.gz" \
+            "main/sdk/music-api.js" \
+            "main/sdk/piano-player.js"; do
+            curl -sf "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${p}" >/dev/null || true
+          done
+
   update-docs:
     needs: test
     if: (github.event_name == 'push' && github.actor != 'github-actions[bot]') || github.event_name == 'workflow_dispatch'
