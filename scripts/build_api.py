@@ -384,16 +384,115 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
     return manifest
 
 
+def update_docs(input_path: Path, out_dir: Path, manifest: dict) -> list[str]:
+    repo_root = input_path.resolve().parent
+    gz_size_mb = input_path.stat().st_size / (1024 * 1024)
+    raw_size_mb = len(gzip.decompress(input_path.read_bytes())) / (1024 * 1024)
+    index_path = out_dir / "api" / "v1" / "index.json"
+    index_kb = max(1, round(index_path.stat().st_size / 1024)) if index_path.exists() else 0
+
+    counts = manifest["counts"]
+    c_cats = counts["categories"]
+    c_songs = counts["songs"]
+    c_vers = counts["versions"]
+    c_notes = counts["notes"]
+    sha = manifest["sourceSha256"]
+    gen_at = manifest["generatedAt"]
+
+    updated_files: list[str] = []
+
+    readme_path = repo_root / "README.md"
+    if readme_path.exists():
+        text = readme_path.read_text(encoding="utf-8")
+        new_text = text
+        new_text = re.sub(r"(- \*\*分類數\*\*：)\d+( 個)", rf"\g<1>{c_cats}\g<2>", new_text)
+        new_text = re.sub(r"(- \*\*曲目數\*\*：)\d+( 首)", rf"\g<1>{c_songs}\g<2>", new_text)
+        new_text = re.sub(r"(- \*\*編曲版本數\*\*：)\d+( 個)", rf"\g<1>{c_vers}\g<2>", new_text)
+        new_text = re.sub(r"(- \*\*總音符數\*\*：)[\d,]+( 個)", rf"\g<1>{c_notes:,}\g<2>", new_text)
+        new_text = re.sub(
+            r"(- \*\*原始二進位大小\*\*：壓縮後約 )[\d.]+( MB（GZIP 解壓後約 )[\d.]+( MB）)",
+            rf"\g<1>{gz_size_mb:.2f}\g<2>{raw_size_mb:.2f}\g<3>",
+            new_text,
+        )
+        if index_kb > 0:
+            new_text = re.sub(
+                r"(全部分類與 )\d+( 首歌之中繼資料（約 )\d+( KB，不含音符）)",
+                rf"\g<1>{c_songs}\g<2>{index_kb}\g<3>",
+                new_text,
+            )
+        new_text = re.sub(
+            r"(避免重複下載 )[\d.]+( MB 檔案。)",
+            rf"\g<1>{gz_size_mb:.2f}\g<2>",
+            new_text,
+        )
+        if new_text != text:
+            readme_path.write_text(new_text, encoding="utf-8")
+            updated_files.append("README.md")
+
+    api_md_path = repo_root / "api.md"
+    if api_md_path.exists():
+        text = api_md_path.read_text(encoding="utf-8")
+        new_text = text
+        new_text = re.sub(r'("?generatedAt"?:\s*")[^"]+(")', rf"\g<1>{gen_at}\g<2>", new_text)
+        new_text = re.sub(
+            r'("?(?:sourceSha256|previousSha|latestSha)"?:\s*")[0-9a-f]{64}(")',
+            rf"\g<1>{sha}\g<2>",
+            new_text,
+        )
+        new_text = re.sub(
+            r'("categories":\s*)\d+(,\s*\n\s*"songs":\s*)\d+(,\s*\n\s*"versions":\s*)\d+(,\s*\n\s*"notes":\s*)\d+',
+            rf"\g<1>{c_cats}\g<2>{c_songs}\g<3>{c_vers}\g<4>{c_notes}",
+            new_text,
+        )
+        new_text = re.sub(
+            r"(categories:\s*)\d+(,\s*\n\s*songs:\s*)\d+(,\s*\n\s*versions:\s*)\d+(,\s*\n\s*notes:\s*)\d+",
+            rf"\g<1>{c_cats}\g<2>{c_songs}\g<3>{c_vers}\g<4>{c_notes}",
+            new_text,
+        )
+        new_text = re.sub(
+            r"(counts:\s*\{\s*categories:\s*)\d+(,\s*songs:\s*)\d+(,\s*versions:\s*)\d+(,\s*notes:\s*)\d+(\s*\})",
+            rf"\g<1>{c_cats}\g<2>{c_songs}\g<3>{c_vers}\g<4>{c_notes}\g<5>",
+            new_text,
+        )
+        if index_kb > 0:
+            new_text = re.sub(
+                r"(一次取得所有分類與 )\d+( 首曲目的中繼資料（含 `id`、分類、編曲版本與時長，\*\*不含音符陣列\*\*，約 )\d+( KB）。)",
+                rf"\g<1>{c_songs}\g<2>{index_kb}\g<3>",
+                new_text,
+            )
+        new_text = re.sub(
+            r"(取得全部分類名稱與 )\d+( 首曲目中繼資料（不含音符）。)",
+            rf"\g<1>{c_songs}\g<2>",
+            new_text,
+        )
+        new_text = re.sub(
+            r"(一次下載完整壓縮二進位檔（約 )[\d.]+( MB）)",
+            rf"\g<1>{gz_size_mb:.2f}\g<2>",
+            new_text,
+        )
+        if new_text != text:
+            api_md_path.write_text(new_text, encoding="utf-8")
+            updated_files.append("api.md")
+
+    return updated_files
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build static JSON API from songs_java.bin.gz")
     parser.add_argument("--input", default="songs_java.bin.gz", help="Path to songs_java.bin.gz")
     parser.add_argument("--out", default="dist", help="Output directory")
     parser.add_argument("--with-site", action="store_true", help="Include SDK, .nojekyll, and index.html")
+    parser.add_argument("--update-docs", action="store_true", help="Sync stats in README.md and api.md")
     args = parser.parse_args()
 
-    manifest = build(Path(args.input), Path(args.out), with_site=args.with_site)
+    input_path = Path(args.input)
+    out_dir = Path(args.out)
+    manifest = build(input_path, out_dir, with_site=args.with_site)
+    if args.update_docs:
+        update_docs(input_path, out_dir, manifest)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
     main()
+
