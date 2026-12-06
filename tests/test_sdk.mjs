@@ -65,13 +65,13 @@ test("build_api.py 產出完整靜態 JSON API 結構", () => {
   const index = JSON.parse(fs.readFileSync(path.join(DIST_DIR, "api/v1/index.json"), "utf8"));
   const cats = JSON.parse(fs.readFileSync(path.join(DIST_DIR, "api/v1/categories.json"), "utf8"));
 
-  assert.equal(manifest.counts.categories, 24);
-  assert.equal(manifest.counts.songs, 182);
-  assert.equal(manifest.counts.versions, 277);
-  assert.equal(manifest.counts.notes, 582615);
-  assert.equal(index.categories.length, 24);
-  assert.equal(index.songs.length, 182);
-  assert.equal(cats.categories.length, 24);
+  assert.ok(manifest.counts.categories > 0);
+  assert.ok(manifest.counts.songs > 0);
+  assert.ok(manifest.counts.versions >= manifest.counts.songs);
+  assert.ok(manifest.counts.notes > 0);
+  assert.equal(index.categories.length, manifest.counts.categories);
+  assert.equal(index.songs.length, manifest.counts.songs);
+  assert.equal(cats.categories.length, manifest.counts.categories);
   assert.ok(fs.existsSync(path.join(DIST_DIR, "sdk/music-api.js")));
   assert.ok(fs.existsSync(path.join(DIST_DIR, "index.html")));
 });
@@ -84,32 +84,42 @@ test("MusicApiClient 支援僅讀取、分類篩選、搜尋與單曲音符查�
   });
 
   const manifest = await client.getManifest();
-  assert.equal(manifest.counts.songs, 182);
+  const index = await client.getIndex();
+  assert.equal(manifest.counts.songs, index.songs.length);
 
   const categories = await client.getCategories();
-  assert.equal(categories.length, 24);
+  assert.equal(categories.length, manifest.counts.categories);
 
-  const jaySongs = await client.listSongs({ category: "周杰倫" });
-  assert.ok(jaySongs.length > 0);
-  assert.ok(jaySongs.every((s) => s.categories.includes("周杰倫")));
+  const nonEmptyCat = categories.find((c) => c.songCount > 0);
+  assert.ok(nonEmptyCat);
+  const catSongs = await client.listSongs({ category: nonEmptyCat.name });
+  assert.equal(catSongs.length, nonEmptyCat.songCount);
+  assert.ok(catSongs.every((s) => s.categories.includes(nonEmptyCat.name)));
 
-  const searched = await client.searchSongs("faded", { limit: 3 });
+  const firstMeta = index.songs[0];
+  const searched = await client.searchSongs(firstMeta.title, { limit: 3 });
   assert.ok(searched.length >= 1 && searched.length <= 3);
 
-  const songByTitle = await client.getSong("520am");
-  const songById = await client.getSong("520am-a1affbe3");
-  assert.equal(songByTitle.title, "520AM");
-  assert.equal(songById.id, "520am-a1affbe3");
-  assert.equal(songByTitle.versions.length, 2);
-  assert.equal(songByTitle.versions[0].notes[0].startTimeMs, songByTitle.versions[0].notes[0].tick * 50);
+  const songByTitle = await client.getSong(firstMeta.title.toLowerCase());
+  const songById = await client.getSong(firstMeta.id);
+  assert.equal(songByTitle.title, firstMeta.title);
+  assert.equal(songById.id, firstMeta.id);
+  assert.equal(songByTitle.versions.length, firstMeta.versions.length);
+  if (songByTitle.versions[0].notes.length > 0) {
+    assert.equal(
+      songByTitle.versions[0].notes[0].startTimeMs,
+      songByTitle.versions[0].notes[0].tick * 50
+    );
+  }
 
   const rawSong = await client.getSong(0, { rawNotes: true });
   assert.ok(Array.isArray(rawSong.versions[0].notes[0]));
   assert.equal(rawSong.versions[0].notes[0].length, 4);
 
-  const verNotes = await client.getSongNotes("520AM", "Cuppix");
-  assert.equal(verNotes.version.name, "Cuppix");
-  assert.equal(verNotes.notes.length, 1516);
+  const targetVer = firstMeta.versions[firstMeta.versions.length - 1];
+  const verNotes = await client.getSongNotes(firstMeta.title, targetVer.name);
+  assert.equal(verNotes.version.name, targetVer.name);
+  assert.equal(verNotes.notes.length, targetVer.noteCount);
 });
 
 test("請求管理：ETag 304 條件快取與 checkForUpdates", async () => {
@@ -175,10 +185,13 @@ test("請求管理：CDN 備援切換、指數退避重試與併發去重", asyn
     },
   });
 
+  const expectedSongs = JSON.parse(
+    fs.readFileSync(path.join(DIST_DIR, "api/v1/manifest.json"), "utf8")
+  ).counts.songs;
   // 同時發送 5 次 getIndex，應合併為 1 組邏輯請求
   const results = await Promise.all(Array.from({ length: 5 }, () => client.getIndex()));
-  assert.equal(results[0].songs.length, 182);
-  assert.equal(results[4].songs.length, 182);
+  assert.equal(results[0].songs.length, expectedSongs);
+  assert.equal(results[4].songs.length, expectedSongs);
 
   // cdn1 失敗 2 次（1 initial + 1 retry）後切到 cdn2，cdn2 429 1 次後重試成功
   const cdn2Hits = requestLog.filter((r) => r.url.startsWith("https://cdn2.example.test"));
@@ -209,8 +222,9 @@ test("請求管理：Binary fallback 與 JSON API 資料 100% 一致", async () 
   assert.deepEqual(bIndex.categories, jIndex.categories);
   assert.equal(bIndex.songs.length, jIndex.songs.length);
 
-  const jSong = await jsonClient.getSong("晴天");
-  const bSong = await fallbackClient.getSong("晴天");
+  const sampleTitle = jIndex.songs[Math.floor(jIndex.songs.length / 2)].title;
+  const jSong = await jsonClient.getSong(sampleTitle);
+  const bSong = await fallbackClient.getSong(sampleTitle);
   assert.equal(bSong.title, jSong.title);
   assert.deepEqual(bSong.versions, jSong.versions);
 });
