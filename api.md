@@ -37,16 +37,16 @@
 
 | 優先順序 | 類型 | Base URL | 備註 |
 | :---: | :--- | :--- | :--- |
-| 1 | **jsDelivr CDN（推薦）** | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages` | 全球快取、支援 `ETag` 與 CORS Preflight |
-| 2 | **GitHub Pages** | `https://chensc1129.github.io/java-music-api` | 需於 Repo Settings → Pages 啟用 `gh-pages` 分支 |
+| 1 | **GitHub Pages（推薦，即時同步）** | `https://chensc1129.github.io/java-music-api` | 推送後約 30 秒內更新，支援 `ETag` 與 CORS `*` |
+| 2 | **jsDelivr CDN（備援）** | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages` | 全球 CDN 快取（註：分支解析快取最長可能延遲 12 小時） |
 | 3 | **GitHub Raw（備援）** | `https://raw.githubusercontent.com/chensc1129/java-music-api/gh-pages` | 直接從 GitHub 檔案伺服器讀取 |
-| 降級 | **原始二進位檔** | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/songs_java.bin.gz` | SDK 於 `mode: "auto"` 時自動作為最後備援 |
+| 降級 | **原始二進位檔** | `https://chensc1129.github.io/java-music-api/songs_java.bin.gz` | SDK 於 `mode: "auto"` 時自動作為最後備援 |
 
 ---
 
 ## 2. HTTP 靜態 API 端點規格
 
-以下範例以 jsDelivr CDN Base URL 為例；切換為 GitHub Pages 或 Raw 僅需替換 Base URL。
+以下範例以即時更新的 **GitHub Pages Base URL** 為例；切換為 Raw 或 jsDelivr 僅需替換 Base URL。
 
 ### 2.1 `GET /api/v1/manifest.json` — 版本與曲庫統計
 
@@ -55,12 +55,12 @@
 **調用方式：**
 
 ```bash
-curl -s https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/manifest.json
+curl -s https://chensc1129.github.io/java-music-api/api/v1/manifest.json
 ```
 
 ```javascript
 const res = await fetch(
-  "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/manifest.json"
+  "https://chensc1129.github.io/java-music-api/api/v1/manifest.json"
 );
 const manifest = await res.json();
 ```
@@ -110,12 +110,12 @@ const manifest = await res.json();
 **調用方式：**
 
 ```bash
-curl -s https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/index.json
+curl -s https://chensc1129.github.io/java-music-api/api/v1/index.json
 ```
 
 ```javascript
 const res = await fetch(
-  "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/index.json"
+  "https://chensc1129.github.io/java-music-api/api/v1/index.json"
 );
 const index = await res.json();
 ```
@@ -177,12 +177,12 @@ const index = await res.json();
 **調用方式：**
 
 ```bash
-curl -s https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/categories.json
+curl -s https://chensc1129.github.io/java-music-api/api/v1/categories.json
 ```
 
 ```javascript
 const res = await fetch(
-  "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/categories.json"
+  "https://chensc1129.github.io/java-music-api/api/v1/categories.json"
 );
 const data = await res.json();
 ```
@@ -228,13 +228,13 @@ const data = await res.json();
 **調用方式：**
 
 ```bash
-curl -s https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/songs/520am-a1affbe3.json
+curl -s https://chensc1129.github.io/java-music-api/api/v1/songs/520am-a1affbe3.json
 ```
 
 ```javascript
 const songId = "520am-a1affbe3";
 const res = await fetch(
-  `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/songs/${songId}.json`
+  `https://chensc1129.github.io/java-music-api/api/v1/songs/${songId}.json`
 );
 const song = await res.json();
 ```
@@ -286,7 +286,7 @@ const song = await res.json();
 
 ```bash
 curl -L -o songs_java.bin.gz \
-  https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/songs_java.bin.gz
+  https://chensc1129.github.io/java-music-api/songs_java.bin.gz
 ```
 
 **返回內容：**
@@ -330,11 +330,11 @@ curl -s https://api.github.com/repos/chensc1129/java-music-api/commits/main
 **調用方式：**
 
 ```javascript
-// 瀏覽器（CDN ESM）
+// 瀏覽器（ESM）
 import {
   createMusicClient,
   LocalStorageCache,
-} from "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/sdk/music-api.js";
+} from "https://chensc1129.github.io/java-music-api/sdk/music-api.js";
 
 // 或 Node.js 18+（本地模組）
 // import { createMusicClient, MemoryCacheStorage } from "./sdk/music-api.js";
@@ -689,7 +689,7 @@ import {
   createMusicClient,
   MemoryCacheStorage,
   LocalStorageCache,
-} from "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/sdk/music-api.js";
+} from "https://chensc1129.github.io/java-music-api/sdk/music-api.js";
 
 // 瀏覽器持久化快取（可自訂 key 前綴）
 const browserApi = createMusicClient({

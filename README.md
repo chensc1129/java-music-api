@@ -22,27 +22,28 @@
 
 ### 1.1 可用端點一覽
 
-可透過 **jsDelivr CDN（立即可用、全球快取）** 或 **GitHub Pages** 直接 `GET` 存取：
+已開啟 **GitHub Pages（推薦，每次推送約 30 秒內即時更新）**，並備援於 jsDelivr / GitHub Raw：
 
-| 端點 | 用途 | jsDelivr CDN URL（`gh-pages`） |
+| 端點 | 用途 | 即時 API URL（GitHub Pages） |
 | :--- | :--- | :--- |
-| **Manifest** | 版本、SHA-256 與曲目統計 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/manifest.json` |
-| **曲庫索引** | 全部分類與 221 首歌之中繼資料（約 63 KB，不含音符） | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/index.json` |
-| **分類列表** | 依分類整理各分類底下曲目 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/categories.json` |
-| **單曲詳情** | 按需抓取指定歌曲完整版本與音符序列 | `https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@gh-pages/api/v1/songs/{id}.json` |
+| **線上播放演示** | 88 鍵 MIDI 平台鋼琴互動播放器 | `https://chensc1129.github.io/java-music-api/` |
+| **Manifest** | 版本、SHA-256 與曲目統計 | `https://chensc1129.github.io/java-music-api/api/v1/manifest.json` |
+| **曲庫索引** | 全部分類與 221 首歌之中繼資料（約 63 KB，不含音符） | `https://chensc1129.github.io/java-music-api/api/v1/index.json` |
+| **分類列表** | 依分類整理各分類底下曲目 | `https://chensc1129.github.io/java-music-api/api/v1/categories.json` |
+| **單曲詳情** | 按需抓取指定歌曲完整版本與音符序列 | `https://chensc1129.github.io/java-music-api/api/v1/songs/{id}.json` |
 
-> 若已在 GitHub Repository **Settings → Pages** 將來源設為 `Deploy from a branch` → `gh-pages / (root)`，亦可直接使用 `https://chensc1129.github.io/java-music-api/api/v1/index.json`。
+> **快取提示**：jsDelivr 的分支路徑（`@gh-pages` / `@main`）會對分支與 Commit 對應關係快取最長 12 小時；若需要上傳後立即取得最新曲庫，請直接使用上方的 **GitHub Pages** 端點（或 `https://raw.githubusercontent.com/chensc1129/java-music-api/gh-pages/api/v1/...`）。
 
 ### 1.2 JavaScript ESM SDK 快速上手（瀏覽器 + Node.js 18+）
 
-#### 瀏覽器（免安裝，直接透過 CDN `import`）
+#### 瀏覽器（免安裝，直接透過 ESM `import`）
 
 ```html
 <script type="module">
   import {
     createMusicClient,
     LocalStorageCache,
-  } from "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/sdk/music-api.js";
+  } from "https://chensc1129.github.io/java-music-api/sdk/music-api.js";
 
   const api = createMusicClient({
     // 瀏覽器可選配 localStorage 持久化快取（預設為記憶體快取）

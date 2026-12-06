@@ -14,8 +14,9 @@ export const DEFAULT_BASE_URLS = Object.freeze([
 ]);
 
 export const DEFAULT_BINARY_URLS = Object.freeze([
-  "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/songs_java.bin.gz",
+  "https://chensc1129.github.io/java-music-api/songs_java.bin.gz",
   "https://raw.githubusercontent.com/chensc1129/java-music-api/main/songs_java.bin.gz",
+  "https://cdn.jsdelivr.net/gh/chensc1129/java-music-api@main/songs_java.bin.gz",
 ]);
 
 export const DEFAULT_COMMIT_API_URL =
