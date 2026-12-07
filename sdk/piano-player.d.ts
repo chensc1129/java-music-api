@@ -2,10 +2,19 @@ import type { MusicNote, RawMusicNoteTuple, SongDetail, SongVersion } from "./mu
 
 export const SALAMANDER_BASE_URL: string;
 
+export type MediaChannelMode = "auto" | "stream" | "silent-audio" | "none";
+
+export function detectMediaChannelMode(ctx?: AudioContext): "stream" | "silent-audio" | "none";
+
 export interface SampleProgress {
   loaded: number;
   total: number;
   ready: boolean;
+}
+
+export interface MediaChannelStatus {
+  active: boolean;
+  mode: MediaChannelMode;
 }
 
 export interface PianoSynthesizerOptions {
@@ -19,6 +28,8 @@ export interface PianoSynthesizerOptions {
   sustain?: number;
   maxVoices?: number;
   fetchImpl?: typeof fetch;
+  occupyMediaChannel?: boolean;
+  mediaChannelMode?: MediaChannelMode;
 }
 
 export interface TriggerNoteOptions {
@@ -32,7 +43,10 @@ export class PianoSynthesizer extends EventTarget {
   constructor(options?: PianoSynthesizerOptions);
   readonly audioContext: AudioContext;
   readonly sampleProgress: SampleProgress;
+  readonly mediaChannelActive: MediaChannelStatus;
   preloadSamples(options?: { onProgress?: (progress: SampleProgress) => void }): Promise<SampleProgress>;
+  acquireMediaChannel(): boolean;
+  releaseMediaChannel(options?: { resetSession?: boolean }): void;
   resume(): Promise<AudioContext>;
   setVolume(value: number): void;
   setReverb(mix: number): void;
@@ -45,12 +59,24 @@ export class PianoSynthesizer extends EventTarget {
 
 export type PlayerStatus = "idle" | "ready" | "playing" | "paused";
 
+export interface MediaArtworkItem {
+  src: string;
+  sizes?: string;
+  type?: string;
+}
+
 export interface MusicPlayerOptions extends PianoSynthesizerOptions {
   synthesizer?: PianoSynthesizer;
   lookaheadSec?: number;
+  backgroundLookaheadSec?: number;
   scheduleIntervalMs?: number;
   tempo?: number;
   transpose?: number;
+  mediaSession?: boolean;
+  album?: string;
+  artwork?: MediaArtworkItem[];
+  onNextTrack?: () => void;
+  onPreviousTrack?: () => void;
 }
 
 export interface MusicPlayerState {
@@ -66,13 +92,16 @@ export interface MusicPlayerState {
 export class MusicPlayer extends EventTarget {
   constructor(options?: MusicPlayerOptions);
   readonly synth: PianoSynthesizer;
+  unlockMediaChannel(): boolean;
+  releaseMediaChannel(): void;
   load(
     song: SongDetail | { notes: Array<MusicNote | RawMusicNoteTuple>; tickMs?: number; name?: string } | SongVersion,
-    versionIndexOrName?: number | string
+    versionIndexOrName?: number | string,
+    options?: { keepMediaChannel?: boolean }
   ): MusicPlayerState;
   play(): Promise<void>;
   pause(): void;
-  stop(): void;
+  stop(options?: { keepMediaChannel?: boolean }): void;
   seek(targetMs: number): Promise<void>;
   setTempo(tempo: number): void;
   setTranspose(semitones: number): void;

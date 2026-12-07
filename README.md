@@ -2,7 +2,7 @@
 
 本專案提供公開、免驗證的音樂曲庫資料 API，包含：
 - **完整 API 規格與返回範例**：請參閱 [**`api.md`**](./api.md)（包含每一種 HTTP 端點與 JS SDK 方法的調用方式及完整 JSON 返回內容）。
-- **MIDI 鋼琴播放演示（[`demo/index.html`](./demo/index.html) / [`sdk/piano-player.js`](./sdk/piano-player.js)）**：內建 Web Audio 平台鋼琴合成器（分音域多諧波波表、雙弦微失諧、力度動態低通濾波、琴槌瞬態與音樂廳殘響）及 88 鍵瀑布流播放演示，隨 `gh-pages` 自動部署。
+- **MIDI 鋼琴播放演示（[`demo/index.html`](./demo/index.html) / [`sdk/piano-player.js`](./sdk/piano-player.js)）**：內建 Yamaha C5 原聲鋼琴取樣與合成備援引擎、88 鍵瀑布流播放演示、**手機版 PWA 安裝**、**系統音樂／影片播放通道占用**與 **Media Session 鎖屏控制**，隨 `gh-pages` 自動部署。
 - **靜態 JSON API（`api/v1/*`）**：透過 GitHub Actions 自動從 [`songs_java.bin.gz`](./songs_java.bin.gz) 轉換並部署至 `gh-pages` 分支，支援單曲按需請求。
 - **跨環境 JS ESM SDK（[`sdk/music-api.js`](./sdk/music-api.js)）**：零依賴原生 ESM，同時支援瀏覽器 CDN `import` 與 Node.js 18+，內建**僅讀取查詢**與**完整請求管理**（ETag 條件快取、CDN 備援切換、Binary 自動降級、指數退避重試、逾時控制、併發去重與版本檢查）。
 - **原始二進位檔（[`songs_java.bin.gz`](./songs_java.bin.gz)）**：適合 Java（如 Minecraft 模組／外掛）、Python 或需一次載入全曲庫的用戶端。
@@ -26,7 +26,7 @@
 
 | 端點 | 用途 | 即時 API URL（GitHub Pages） |
 | :--- | :--- | :--- |
-| **線上播放演示** | 88 鍵 MIDI 平台鋼琴互動播放器 | `https://chensc1129.github.io/java-music-api/` |
+| **線上播放演示（PWA）** | 88 鍵 MIDI 平台鋼琴互動播放器（可安裝到手機） | `https://chensc1129.github.io/java-music-api/` |
 | **Manifest** | 版本、SHA-256 與曲目統計 | `https://chensc1129.github.io/java-music-api/api/v1/manifest.json` |
 | **曲庫索引** | 全部分類與 284 首歌之中繼資料（約 79 KB，不含音符） | `https://chensc1129.github.io/java-music-api/api/v1/index.json` |
 | **分類列表** | 依分類整理各分類底下曲目 | `https://chensc1129.github.io/java-music-api/api/v1/categories.json` |
@@ -34,7 +34,18 @@
 
 > **快取提示**：jsDelivr 的分支路徑（`@gh-pages` / `@main`）會對分支與 Commit 對應關係快取最長 12 小時；若需要上傳後立即取得最新曲庫，請直接使用上方的 **GitHub Pages** 端點（或 `https://raw.githubusercontent.com/chensc1129/java-music-api/gh-pages/api/v1/...`）。
 
-### 1.2 JavaScript ESM SDK 快速上手（瀏覽器 + Node.js 18+）
+### 1.2 手機版安裝（PWA）與系統媒體播放通道
+
+使用手機瀏覽器開啟 `https://chensc1129.github.io/java-music-api/` 即可將鋼琴播放器安裝為桌面獨立 App：
+
+- **Android（Chrome / Edge / Samsung Internet）**：點擊右上角 **「📲 安裝到手機」** 按鈕可直接觸發系統原生安裝視窗（或在選單點選「安裝應用程式」）。
+- **iPhone / iPad（Safari）**：點擊 Safari **「分享」** → **「加入主畫面」**，即可從桌面全螢幕開啟（若未看到按鈕可點「📲 安裝到手機」檢視圖解步驟）。
+- **離線快取**：透過 Service Worker（[`demo/sw.js`](./demo/sw.js)）自動快取 App 介面、30 組 Yamaha C5 原聲鋼琴取樣與曾開啟的曲目資料。
+- **系統音樂／影片播放通道與鎖屏控制**：
+  - 播放音樂時自動取得系統媒體播放通道（Android 透過 `MediaStreamAudioDestinationNode` 取得 `AUDIOFOCUS_GAIN` 並自動暫停其他音樂／影片；iOS 透過 `navigator.audioSession = "playback"` 與近靜音音訊軌占用 Playback 通道，不受實體靜音鍵影響）。
+  - 整合 **Media Session API** 與背景 Web Worker 前瞻排程，鎖屏畫面與藍牙耳機皆可顯示目前曲目並控制播放、暫停、上／下一首與拖曳進度；若來電或他 App 搶占焦點會自動暫停。
+
+### 1.3 JavaScript ESM SDK 快速上手（瀏覽器 + Node.js 18+）
 
 #### 瀏覽器（免安裝，直接透過 ESM `import`）
 

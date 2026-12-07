@@ -262,11 +262,27 @@ test("錯誤處理：找不到曲目或全部端點失效拋出 MusicApiError", 
   await assert.rejects(() => failingClient.getIndex(), MusicApiError);
 });
 
-test("播放演示建置：dist/index.html 與 sdk/piano-player.js 路徑正確", () => {
+test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與圖示完整", () => {
   assert.ok(fs.existsSync(path.join(DIST_DIR, "sdk/piano-player.js")));
+  assert.ok(fs.existsSync(path.join(DIST_DIR, "sw.js")));
+
+  const manifestPath = path.join(DIST_DIR, "manifest.webmanifest");
+  assert.ok(fs.existsSync(manifestPath));
+  const pwaManifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.equal(pwaManifest.display, "standalone");
+  assert.ok(Array.isArray(pwaManifest.icons) && pwaManifest.icons.length >= 3);
+  for (const icon of pwaManifest.icons) {
+    assert.ok(fs.existsSync(path.join(DIST_DIR, icon.src)), `Missing icon: ${icon.src}`);
+  }
+  assert.ok(fs.existsSync(path.join(DIST_DIR, "icons/icon-180.png")));
+
   const html = fs.readFileSync(path.join(DIST_DIR, "index.html"), "utf8");
   assert.ok(html.includes("./sdk/music-api.js"));
   assert.ok(html.includes("./sdk/piano-player.js"));
+  assert.ok(html.includes("./manifest.webmanifest"));
+  assert.ok(html.includes("apple-touch-icon"));
+  assert.ok(html.includes("./sw.js"));
+  assert.ok(html.includes("btnInstall"));
   assert.ok(!html.includes("../sdk/"));
 });
 
@@ -347,4 +363,132 @@ test("MusicPlayer 支援載入、前瞻排程播歌、調速、移調、跳轉�
     player.stop();
   }
 });
+
+test("MusicPlayer 系統媒體通道生命週期、焦點中斷自動暫停與 Media Session 整合", async () => {
+  const events = [];
+  const handlers = new Map();
+  let positionState = null;
+
+  const mockMediaSession = {
+    metadata: null,
+    playbackState: "none",
+    setActionHandler(action, fn) {
+      handlers.set(action, fn);
+    },
+    setPositionState(state) {
+      positionState = state;
+    },
+  };
+
+  const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    value: { userAgent: "node-test", mediaSession: mockMediaSession },
+    configurable: true,
+    writable: true,
+  });
+
+  class MockChannelSynth extends EventTarget {
+    constructor() {
+      super();
+      this.ctx = { currentTime: 2.0 };
+    }
+    get audioContext() {
+      return this.ctx;
+    }
+    async resume() {
+      return this.ctx;
+    }
+    acquireMediaChannel() {
+      events.push("acquire");
+      return true;
+    }
+    releaseMediaChannel(opts) {
+      events.push(`release:${opts?.resetSession ? "reset" : "keep"}`);
+    }
+    triggerNote() {
+      return { releaseAt() {} };
+    }
+    stopAll() {}
+    setVolume() {}
+    setReverb() {}
+  }
+
+  const mockSynth = new MockChannelSynth();
+  let nextCalled = 0;
+  let prevCalled = 0;
+
+  const player = new MusicPlayer({
+    synthesizer: mockSynth,
+    lookaheadSec: 0.2,
+    scheduleIntervalMs: 20,
+    artwork: [{ src: "./icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    onNextTrack: () => { nextCalled += 1; },
+    onPreviousTrack: () => { prevCalled += 1; },
+  });
+
+  const sampleSong = {
+    id: "song-ms",
+    title: "測試曲目",
+    categories: ["現代流行"],
+    tickMs: 50,
+    versions: [
+      {
+        name: "原版",
+        notes: [
+          [0, 60, 80, 10],
+          [100, 64, 80, 10],
+        ],
+      },
+    ],
+  };
+
+  try {
+    player.load(sampleSong);
+    assert.equal(mockMediaSession.metadata.title, "測試曲目");
+    assert.equal(mockMediaSession.metadata.artist, "現代流行 · 原版");
+    assert.ok(mockMediaSession.metadata.artwork[0].src.endsWith("/icons/icon-192.png"));
+
+    await player.play();
+    assert.ok(events.includes("acquire"));
+    assert.equal(mockMediaSession.playbackState, "playing");
+    assert.ok(positionState && positionState.duration > 0);
+
+    // 模擬切換下一首歌（keepMediaChannel: true 不應重置通道）
+    const beforeCount = events.filter((e) => e.startsWith("release:")).length;
+    player.load(sampleSong, 0, { keepMediaChannel: true });
+    const afterCount = events.filter((e) => e.startsWith("release:")).length;
+    assert.equal(afterCount, beforeCount);
+
+    await player.play();
+    // 模擬來電／其他音樂 App 搶占系統焦點觸發 channelinterrupted
+    mockSynth.dispatchEvent(new CustomEvent("channelinterrupted"));
+    assert.equal(player.getState().status, "paused");
+    assert.equal(mockMediaSession.playbackState, "paused");
+
+    // 模擬鎖屏 Media Session 操作
+    await handlers.get("play")?.();
+    assert.equal(player.getState().status, "playing");
+    handlers.get("pause")?.();
+    assert.equal(player.getState().status, "paused");
+    handlers.get("nexttrack")?.();
+    handlers.get("previoustrack")?.();
+    assert.equal(nextCalled, 1);
+    assert.equal(prevCalled, 1);
+
+    await handlers.get("seekto")?.({ seekTime: 1.5 });
+    assert.equal(player.getCurrentTimeMs(), 1500);
+
+    player.stop();
+    assert.ok(events.includes("release:reset"));
+    assert.equal(mockMediaSession.playbackState, "none");
+  } finally {
+    player.stop();
+    if (origNavDesc) {
+      Object.defineProperty(globalThis, "navigator", origNavDesc);
+    } else {
+      delete globalThis.navigator;
+    }
+  }
+});
+
 

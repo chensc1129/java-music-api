@@ -68,6 +68,8 @@ jobs:
             "gh-pages/api/v1/index.json" \
             "gh-pages/api/v1/categories.json" \
             "gh-pages/index.html" \
+            "gh-pages/manifest.webmanifest" \
+            "gh-pages/sw.js" \
             "gh-pages/sdk/music-api.js" \
             "gh-pages/sdk/piano-player.js" \
             "main/songs_java.bin.gz" \

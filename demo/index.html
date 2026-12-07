@@ -2,8 +2,16 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Java Music API · MIDI 鋼琴播放演示</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+  <meta name="theme-color" content="#0b101b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Music 鋼琴" />
   <style>
     :root {
       --bg: #0b101b;
@@ -23,6 +31,7 @@
       background: radial-gradient(circle at top, #151f38 0%, var(--bg) 60%);
       color: var(--text);
       min-height: 100vh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
     .app {
       max-width: 1200px;
@@ -31,9 +40,6 @@
       display: grid;
       grid-template-columns: 330px 1fr;
       gap: 1rem;
-    }
-    @media (max-width: 900px) {
-      .app { grid-template-columns: 1fr; }
     }
     .card {
       background: var(--panel);
@@ -52,7 +58,7 @@
     }
     h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.01em; }
     .sub { color: var(--muted); font-size: 0.88rem; margin-top: 0.2rem; }
-    .links { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .links { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .links a {
       color: var(--text);
       text-decoration: none;
@@ -63,6 +69,28 @@
       border: 1px solid var(--border);
     }
     .links a:hover { border-color: var(--accent); }
+    .install-btn {
+      font-size: 0.82rem;
+      padding: 0.38rem 0.75rem;
+      background: linear-gradient(135deg, #2b8a3e, #20c997);
+      border-color: transparent;
+      color: #071318;
+      font-weight: 700;
+    }
+    .badge {
+      font-size: 0.76rem;
+      color: var(--muted);
+      padding: 0.35rem 0.6rem;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .badge.active {
+      color: var(--accent-2);
+      border-color: rgba(56, 217, 169, 0.55);
+      background: rgba(56, 217, 169, 0.12);
+    }
 
     .sidebar {
       display: flex;
@@ -214,6 +242,38 @@
       border: 0;
       accent-color: var(--accent-2);
     }
+
+    dialog#installDialog {
+      max-width: 440px;
+      width: calc(100% - 2rem);
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+    }
+    dialog#installDialog::backdrop {
+      background: rgba(5, 8, 15, 0.75);
+      backdrop-filter: blur(4px);
+    }
+    dialog#installDialog h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
+    dialog#installDialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; }
+    dialog#installDialog .actions { display: flex; justify-content: flex-end; margin-top: 1rem; }
+
+    @media (max-width: 900px) {
+      .app {
+        grid-template-columns: 1fr;
+        padding: 0.75rem;
+      }
+      main.stage { order: -1; }
+      aside.sidebar { max-height: 360px; }
+      canvas#roll { height: 240px; }
+      .controls-row button {
+        min-height: 40px;
+        padding: 0.5rem 0.75rem;
+      }
+    }
   </style>
 </head>
 <body>
@@ -224,6 +284,8 @@
         <div id="status" class="sub">正在連線讀取曲庫目錄...</div>
       </div>
       <div class="links">
+        <button id="btnInstall" class="install-btn" type="button">📲 安裝到手機</button>
+        <span id="installedBadge" class="badge active" hidden>📱 已安裝模式</span>
         <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
         <a href="./api/v1/index.json" target="_blank">index.json</a>
         <a href="./api/v1/categories.json" target="_blank">categories.json</a>
@@ -247,7 +309,8 @@
           <div id="nowSub" class="now-sub">採用 Yamaha C5 原聲平台鋼琴錄音取樣 + 毛氈動態低通濾波 + 高音等響度柔化調音</div>
         </div>
         <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
-          <span id="sampleBadge" class="song-meta" style="padding:0.35rem 0.6rem;border-radius:999px;background:var(--panel-2);border:1px solid var(--border);">🎹 原聲取樣載入中...</span>
+          <span id="channelBadge" class="badge">🔊 媒體通道：待命</span>
+          <span id="sampleBadge" class="badge">🎹 原聲取樣載入中...</span>
           <select id="versionSelect" disabled></select>
         </div>
       </div>
@@ -305,6 +368,27 @@
     </main>
   </div>
 
+  <dialog id="installDialog">
+    <h2>📲 安裝「Music 鋼琴」到手機桌面</h2>
+    <p class="sub" style="margin-top:0;">安裝後可從手機桌面全螢幕獨立開啟，支援離線快取與鎖屏媒體控制。</p>
+    <div>
+      <strong>iPhone / iPad（Safari）</strong>
+      <ol>
+        <li>點擊下方或網址列旁的「<strong>分享</strong>」按鈕（方框加向上箭頭）</li>
+        <li>往下滑點選「<strong>加入主畫面</strong>」</li>
+        <li>點擊右上角「<strong>新增</strong>」即可完成安裝</li>
+      </ol>
+      <strong>Android（Chrome / Edge）</strong>
+      <ol>
+        <li>點擊瀏覽器右上角「<strong>⋮ 選單</strong>」</li>
+        <li>點選「<strong>安裝應用程式</strong>」或「<strong>加到主畫面</strong>」</li>
+      </ol>
+    </div>
+    <div class="actions">
+      <button id="btnCloseInstall" type="button" class="primary">知道了</button>
+    </div>
+  </dialog>
+
   <script type="module">
     import { createMusicClient, DEFAULT_BASE_URLS, LocalStorageCache } from "../sdk/music-api.js";
     import { MusicPlayer } from "../sdk/piano-player.js";
@@ -315,16 +399,32 @@
       cache: new LocalStorageCache("java_music_demo:"),
     });
 
-    const player = new MusicPlayer({ volume: 0.85, reverbMix: 0.22, tone: 0.48, sustain: 0.45 });
+    const player = new MusicPlayer({
+      volume: 0.85,
+      reverbMix: 0.22,
+      tone: 0.48,
+      sustain: 0.45,
+      artwork: [
+        { src: "./icons/icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "./icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      onNextTrack: () => playNext(),
+      onPreviousTrack: () => playPrev(),
+    });
 
     const el = {
       status: document.getElementById("status"),
+      btnInstall: document.getElementById("btnInstall"),
+      installedBadge: document.getElementById("installedBadge"),
+      installDialog: document.getElementById("installDialog"),
+      btnCloseInstall: document.getElementById("btnCloseInstall"),
       search: document.getElementById("search"),
       category: document.getElementById("category"),
       songCount: document.getElementById("songCount"),
       songList: document.getElementById("songList"),
       nowTitle: document.getElementById("nowTitle"),
       nowSub: document.getElementById("nowSub"),
+      channelBadge: document.getElementById("channelBadge"),
       sampleBadge: document.getElementById("sampleBadge"),
       versionSelect: document.getElementById("versionSelect"),
       roll: document.getElementById("roll"),
@@ -541,6 +641,21 @@
     }
     syncPlaybackModeButtons();
 
+    function syncChannelBadge() {
+      const s = player.getState();
+      const mc = player.synth.mediaChannelActive;
+      const active = s.status === "playing" || mc?.active;
+      el.channelBadge.classList.toggle("active", Boolean(active));
+      if (active) {
+        el.channelBadge.textContent =
+          mc?.mode === "stream"
+            ? "🎵 媒體播放通道使用中"
+            : "🎵 媒體 Playback 通道使用中";
+      } else {
+        el.channelBadge.textContent = "🔊 媒體通道：待命";
+      }
+    }
+
     function syncButtons() {
       const s = player.getState();
       const loaded = s.status !== "idle";
@@ -553,6 +668,7 @@
       el.btnRandomNow.disabled = !hasSongs;
       el.seek.disabled = !loaded;
       el.timeTotal.textContent = formatMs(s.durationMs);
+      syncChannelBadge();
     }
 
     function pickNextSongId({ random = shuffleEnabled } = {}) {
@@ -604,6 +720,9 @@
         await player.play();
       } else if (autoMode === "all") {
         await playNext();
+      } else {
+        player.releaseMediaChannel();
+        syncChannelBadge();
       }
     });
 
@@ -635,7 +754,7 @@
 
     function loadVersion(verIdx, autoPlay = false) {
       if (!currentSongDetail) return;
-      const state = player.load(currentSongDetail, verIdx);
+      const state = player.load(currentSongDetail, verIdx, { keepMediaChannel: autoPlay });
       el.nowTitle.textContent = currentSongDetail.title;
       el.nowSub.textContent =
         `分類：${currentSongDetail.categories.join("、")} · 版本：${state.version.name} · ${state.version.noteCount} 顆音符`;
@@ -665,7 +784,10 @@
         m.className = "song-meta";
         m.textContent = `${s.categories.join(" / ")} · ${s.versions.map((v) => v.name).join(", ")}`;
         btn.append(t, m);
-        btn.addEventListener("click", () => selectSong(s.id, true));
+        btn.addEventListener("click", () => {
+          player.unlockMediaChannel();
+          selectSong(s.id, true);
+        });
         el.songList.appendChild(btn);
         if (s.id === selectedSongId) {
           btn.scrollIntoView({ block: "nearest" });
@@ -674,18 +796,31 @@
       syncButtons();
     }
 
-    // 綁定控制元件
+    // 綁定控制元件（播歌前先於手勢內同步解鎖系統媒體通道）
     el.search.addEventListener("input", renderSongList);
     el.category.addEventListener("change", renderSongList);
-    el.versionSelect.addEventListener("change", () =>
-      loadVersion(Number(el.versionSelect.value), true)
-    );
-    el.btnPrev.addEventListener("click", () => playPrev());
-    el.btnPlay.addEventListener("click", () => player.play());
+    el.versionSelect.addEventListener("change", () => {
+      player.unlockMediaChannel();
+      loadVersion(Number(el.versionSelect.value), true);
+    });
+    el.btnPrev.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      playPrev();
+    });
+    el.btnPlay.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      player.play();
+    });
     el.btnPause.addEventListener("click", () => player.pause());
     el.btnStop.addEventListener("click", () => player.stop());
-    el.btnNext.addEventListener("click", () => playNext());
-    el.btnRandomNow.addEventListener("click", () => playNext({ random: true }));
+    el.btnNext.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      playNext();
+    });
+    el.btnRandomNow.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      playNext({ random: true });
+    });
     el.btnAutoMode.addEventListener("click", () => {
       autoMode = AUTO_MODES[(AUTO_MODES.indexOf(autoMode) + 1) % AUTO_MODES.length];
       localStorage.setItem("java_music_demo:autoMode", autoMode);
@@ -696,6 +831,56 @@
       localStorage.setItem("java_music_demo:shuffle", shuffleEnabled ? "1" : "0");
       syncPlaybackModeButtons();
     });
+
+    // 手機版 PWA 安裝提示與 Standalone 狀態偵測
+    let deferredInstallPrompt = null;
+    function refreshInstallState() {
+      const isStandalone =
+        window.matchMedia?.("(display-mode: standalone)").matches ||
+        window.navigator.standalone === true;
+      el.btnInstall.hidden = isStandalone;
+      el.installedBadge.hidden = !isStandalone;
+    }
+    refreshInstallState();
+
+    window.addEventListener("beforeinstallprompt", (ev) => {
+      ev.preventDefault();
+      deferredInstallPrompt = ev;
+      refreshInstallState();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      refreshInstallState();
+    });
+
+    el.btnInstall.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try {
+          await deferredInstallPrompt.userChoice;
+        } finally {
+          deferredInstallPrompt = null;
+          refreshInstallState();
+        }
+        return;
+      }
+      if (typeof el.installDialog.showModal === "function") {
+        el.installDialog.showModal();
+      } else {
+        alert("請使用瀏覽器「分享 → 加入主畫面」或「選單 → 安裝應用程式」安裝到手機。");
+      }
+    });
+    el.btnCloseInstall.addEventListener("click", () => el.installDialog.close());
+
+    if (
+      "serviceWorker" in navigator &&
+      (location.protocol === "https:" ||
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1")
+    ) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
 
     el.seek.addEventListener("input", () => {
       isSeeking = true;
@@ -743,7 +928,7 @@
       const p = player.synth.sampleProgress;
       if (p.ready) {
         el.sampleBadge.textContent = `🎹 Yamaha C5 原聲鋼琴已就緒 (${p.loaded}/${p.total})`;
-        el.sampleBadge.style.borderColor = "rgba(56, 217, 169, 0.55)";
+        el.sampleBadge.classList.add("active");
       } else if (p.loaded > 0) {
         el.sampleBadge.textContent = `🎹 原聲取樣載入中 (${p.loaded}/${p.total})`;
       }

@@ -374,12 +374,25 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
         shutil.copy2(input_path, out_dir / input_path.name)
         (out_dir / ".nojekyll").write_text("", encoding="utf-8")
 
-        demo_html = repo_root / "demo" / "index.html"
+        demo_dir = repo_root / "demo"
+        demo_html = demo_dir / "index.html"
         if demo_html.exists():
             html = demo_html.read_text(encoding="utf-8").replace("../sdk/", "./sdk/")
             (out_dir / "index.html").write_text(html, encoding="utf-8")
         else:
             (out_dir / "index.html").write_text(SITE_HTML, encoding="utf-8")
+
+        for pwa_file in ("manifest.webmanifest", "sw.js"):
+            src_file = demo_dir / pwa_file
+            if src_file.exists():
+                shutil.copy2(src_file, out_dir / pwa_file)
+
+        icons_src = demo_dir / "icons"
+        icons_dst = out_dir / "icons"
+        if icons_src.exists():
+            if icons_dst.exists():
+                shutil.rmtree(icons_dst)
+            shutil.copytree(icons_src, icons_dst)
 
     return manifest
 
