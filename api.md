@@ -70,16 +70,16 @@ const manifest = await res.json();
 ```json
 {
   "apiVersion": "1.0.0",
-  "generatedAt": "2026-12-06T16:52:50Z",
+  "generatedAt": "2026-12-07T16:27:25Z",
   "sourceFile": "songs_java.bin.gz",
-  "sourceSha256": "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
+  "sourceSha256": "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   "tickMs": 50,
   "tps": 20,
   "counts": {
-    "categories": 28,
-    "songs": 244,
-    "versions": 363,
-    "notes": 816248
+    "categories": 29,
+    "songs": 284,
+    "versions": 406,
+    "notes": 911825
   },
   "endpoints": {
     "manifest": "api/v1/manifest.json",
@@ -105,7 +105,7 @@ const manifest = await res.json();
 
 ### 2.2 `GET /api/v1/index.json` — 全部曲目與分類目錄
 
-一次取得所有分類與 244 首曲目的中繼資料（含 `id`、分類、編曲版本與時長，**不含音符陣列**，約 69 KB）。
+一次取得所有分類與 284 首曲目的中繼資料（含 `id`、分類、編曲版本與時長，**不含音符陣列**，約 79 KB）。
 
 **調用方式：**
 
@@ -125,7 +125,7 @@ const index = await res.json();
 ```json
 {
   "apiVersion": "1.0.0",
-  "sourceSha256": "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
+  "sourceSha256": "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   "tickMs": 50,
   "noteSchema": ["tick", "pitch", "velocity", "durationTicks"],
   "categories": ["Alan Walker", "KPop Demon Hunters", "LBI利比"],
@@ -192,7 +192,7 @@ const data = await res.json();
 ```json
 {
   "apiVersion": "1.0.0",
-  "sourceSha256": "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
+  "sourceSha256": "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   "categories": [
     {
       "index": 0,
@@ -280,7 +280,7 @@ const song = await res.json();
 
 ### 2.5 `GET /songs_java.bin.gz` — 原始 GZIP 二進位曲庫
 
-一次下載完整壓縮二進位檔（約 2.19 MB），適合需離線全量載入的 Java／Python 用戶端或作備援。
+一次下載完整壓縮二進位檔（約 2.44 MB），適合需離線全量載入的 Java／Python 用戶端或作備援。
 
 **調用方式：**
 
@@ -374,16 +374,16 @@ const manifest = await api.getManifest();
 ```javascript
 {
   apiVersion: "1.0.0",
-  generatedAt: "2026-12-06T16:52:50Z",
+  generatedAt: "2026-12-07T16:27:25Z",
   sourceFile: "songs_java.bin.gz",
-  sourceSha256: "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
+  sourceSha256: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   tickMs: 50,
   tps: 20,
   counts: {
-    categories: 28,
-    songs: 244,
-    versions: 363,
-    notes: 816248
+    categories: 29,
+    songs: 284,
+    versions: 406,
+    notes: 911825
   },
   endpoints: {
     manifest: "api/v1/manifest.json",
@@ -400,7 +400,7 @@ const manifest = await api.getManifest();
 
 ### 3.3 `api.getIndex(options?)`
 
-取得全部分類名稱與 244 首曲目中繼資料（不含音符）。
+取得全部分類名稱與 284 首曲目中繼資料（不含音符）。
 
 **調用方式：**
 
@@ -413,7 +413,7 @@ const index = await api.getIndex();
 ```javascript
 {
   apiVersion: "1.0.0",
-  sourceSha256: "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
+  sourceSha256: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   tickMs: 50,
   noteSchema: ["tick", "pitch", "velocity", "durationTicks"],
   categories: ["Alan Walker", "KPop Demon Hunters", "..."],
@@ -647,16 +647,16 @@ if (update.updated) {
 ```javascript
 {
   updated: false,
-  previousSha: "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
-  latestSha: "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
+  previousSha: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
+  latestSha: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   manifest: {
     apiVersion: "1.0.0",
-    generatedAt: "2026-12-06T16:52:50Z",
+    generatedAt: "2026-12-07T16:27:25Z",
     sourceFile: "songs_java.bin.gz",
-    sourceSha256: "bd1446184fc65e6160da0a07687c43a1fd1404e1635bfb2e70aea4350a28c559",
+    sourceSha256: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
     tickMs: 50,
     tps: 20,
-    counts: { categories: 28, songs: 244, versions: 363, notes: 816248 },
+    counts: { categories: 29, songs: 284, versions: 406, notes: 911825 },
     endpoints: { /* ... */ }
   }
 }
