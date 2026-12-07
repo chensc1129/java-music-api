@@ -1,4 +1,5 @@
-const APP_CACHE = "java-music-app-v1";
+const APP_CACHE = "java-music-app-v2";
+const DATA_CACHE = "java-music-data-v1";
 const SAMPLE_CACHE = "java-music-samples-v1";
 
 const APP_SHELL_URLS = [
@@ -27,7 +28,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  const validCaches = new Set([APP_CACHE, SAMPLE_CACHE]);
+  const validCaches = new Set([APP_CACHE, DATA_CACHE, SAMPLE_CACHE]);
   event.waitUntil(
     caches
       .keys()
@@ -78,7 +79,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.hostname === "purge.jsdelivr.net") return;
 
-  // Yamaha C5 鋼琴取樣與 App 圖示走 Cache-First
+  // Yamaha C5 鋼琴取樣走 Cache-First（30 組 MP3 永久快取，節省手機流量）
   if (
     url.hostname === "tonejs.github.io" &&
     url.pathname.includes("/audio/salamander/")
@@ -93,13 +94,21 @@ self.addEventListener("fetch", (event) => {
       return;
     }
 
-    // 曲庫 API、SDK 與主頁走 Network-First（確保新曲目即時更新，斷網仍可用快取）
+    // 曲庫資料（JSON API 與完整壓縮檔 songs_java.bin.gz）獨立存入 DATA_CACHE
+    if (
+      url.pathname.includes("/api/v1/") ||
+      url.pathname.endsWith("/songs_java.bin.gz")
+    ) {
+      event.respondWith(networkFirst(request, DATA_CACHE));
+      return;
+    }
+
+    // App Shell（主頁、SDK、Manifest）走 Network-First，斷網回退本地快取
     if (
       request.mode === "navigate" ||
       url.pathname.endsWith("/") ||
       url.pathname.endsWith("/index.html") ||
       url.pathname.endsWith("/manifest.webmanifest") ||
-      url.pathname.includes("/api/v1/") ||
       url.pathname.includes("/sdk/")
     ) {
       event.respondWith(networkFirst(request, APP_CACHE));

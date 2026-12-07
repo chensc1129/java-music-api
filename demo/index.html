@@ -243,8 +243,8 @@
       accent-color: var(--accent-2);
     }
 
-    dialog#installDialog {
-      max-width: 440px;
+    dialog {
+      max-width: 460px;
       width: calc(100% - 2rem);
       background: var(--panel);
       color: var(--text);
@@ -253,13 +253,64 @@
       padding: 1.25rem;
       box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
     }
-    dialog#installDialog::backdrop {
+    dialog::backdrop {
       background: rgba(5, 8, 15, 0.75);
       backdrop-filter: blur(4px);
     }
-    dialog#installDialog h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
-    dialog#installDialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; }
-    dialog#installDialog .actions { display: flex; justify-content: flex-end; margin-top: 1rem; }
+    dialog h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
+    dialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; }
+    dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+    .cache-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+      margin: 0.75rem 0;
+    }
+    .cache-stat {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.55rem 0.7rem;
+      font-size: 0.8rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .cache-stat span { color: var(--muted); }
+    .cache-stat strong { font-size: 0.92rem; color: var(--text); }
+    .cache-progress {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      overflow: hidden;
+      margin: 0.5rem 0 0.35rem;
+    }
+    .cache-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.2s ease;
+    }
+    .cache-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+    }
+    button.danger {
+      border-color: rgba(255, 107, 107, 0.45);
+      color: #ff9c9c;
+    }
+    button.danger:hover:not(:disabled) {
+      border-color: var(--danger);
+      background: rgba(255, 107, 107, 0.14);
+    }
+    .badge.warn {
+      color: #ffd43b;
+      border-color: rgba(255, 212, 59, 0.5);
+      background: rgba(255, 212, 59, 0.12);
+    }
 
     @media (max-width: 900px) {
       .app {
@@ -284,6 +335,8 @@
         <div id="status" class="sub">正在連線讀取曲庫目錄...</div>
       </div>
       <div class="links">
+        <span id="offlineBadge" class="badge warn" hidden>📴 離線模式</span>
+        <button id="btnCache" type="button" style="font-size:0.82rem;padding:0.38rem 0.72rem;">💾 離線快取</button>
         <button id="btnInstall" class="install-btn" type="button">📲 安裝到手機</button>
         <span id="installedBadge" class="badge active" hidden>📱 已安裝模式</span>
         <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
@@ -389,13 +442,54 @@
     </div>
   </dialog>
 
+  <dialog id="cacheDialog">
+    <h2>💾 手機離線快取管理</h2>
+    <p class="sub" style="margin-top:0;">下載完整壓縮曲庫與 Yamaha C5 鋼琴取樣（合計約 4.5 MB），沒網路時也能播放全部曲目。</p>
+    <div class="cache-grid">
+      <div class="cache-stat">
+        <span>完整曲庫包</span>
+        <strong id="cacheLibStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>單曲快取數</span>
+        <strong id="cacheSongsStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>原聲鋼琴取樣</span>
+        <strong id="cacheSamplesStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>已用本機空間</span>
+        <strong id="cacheStorageStatus">檢查中...</strong>
+      </div>
+    </div>
+    <div class="cache-progress" aria-hidden="true">
+      <div id="cacheProgressFill" class="cache-progress-fill"></div>
+    </div>
+    <div id="cacheProgressText" class="song-meta">點擊下方按鈕即可預先下載全部曲目與鋼琴音色</div>
+    <div class="cache-actions">
+      <button id="btnCacheAll" type="button" class="primary">⬇️ 一鍵下載全部離線快取</button>
+      <button id="btnCheckUpdate" type="button">🔄 檢查曲庫更新</button>
+      <button id="btnClearCache" type="button" class="danger">🗑️ 清除曲庫與音色快取</button>
+    </div>
+    <div class="actions">
+      <button id="btnCloseCache" type="button">關閉</button>
+    </div>
+  </dialog>
+
   <script type="module">
-    import { createMusicClient, DEFAULT_BASE_URLS, LocalStorageCache } from "../sdk/music-api.js";
+    import {
+      createMusicClient,
+      DEFAULT_BASE_URLS,
+      DEFAULT_BINARY_URLS,
+      LocalStorageCache,
+    } from "../sdk/music-api.js";
     import { MusicPlayer } from "../sdk/piano-player.js";
 
     // 若同網域已有 ./api/v1/manifest.json（例如 GitHub Pages），優先使用同源端點並保留 CDN 備援
     const api = createMusicClient({
       baseUrls: [".", ...DEFAULT_BASE_URLS],
+      binaryUrls: ["./songs_java.bin.gz", ...DEFAULT_BINARY_URLS],
       cache: new LocalStorageCache("java_music_demo:"),
     });
 
@@ -414,6 +508,19 @@
 
     const el = {
       status: document.getElementById("status"),
+      offlineBadge: document.getElementById("offlineBadge"),
+      btnCache: document.getElementById("btnCache"),
+      cacheDialog: document.getElementById("cacheDialog"),
+      cacheLibStatus: document.getElementById("cacheLibStatus"),
+      cacheSongsStatus: document.getElementById("cacheSongsStatus"),
+      cacheSamplesStatus: document.getElementById("cacheSamplesStatus"),
+      cacheStorageStatus: document.getElementById("cacheStorageStatus"),
+      cacheProgressFill: document.getElementById("cacheProgressFill"),
+      cacheProgressText: document.getElementById("cacheProgressText"),
+      btnCacheAll: document.getElementById("btnCacheAll"),
+      btnCheckUpdate: document.getElementById("btnCheckUpdate"),
+      btnClearCache: document.getElementById("btnClearCache"),
+      btnCloseCache: document.getElementById("btnCloseCache"),
       btnInstall: document.getElementById("btnInstall"),
       installedBadge: document.getElementById("installedBadge"),
       installDialog: document.getElementById("installDialog"),
@@ -881,6 +988,163 @@
     ) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
+
+    // 離線狀態提示與手機本機快取管理
+    const DATA_CACHE_NAME = "java-music-data-v1";
+    const SAMPLE_CACHE_NAME = "java-music-samples-v1";
+
+    function syncOnlineBadge() {
+      el.offlineBadge.hidden = navigator.onLine !== false;
+    }
+    syncOnlineBadge();
+    window.addEventListener("online", syncOnlineBadge);
+    window.addEventListener("offline", syncOnlineBadge);
+
+    async function inspectCacheStatus() {
+      if (!("caches" in window)) {
+        el.cacheLibStatus.textContent = "瀏覽器不支援";
+        el.cacheSongsStatus.textContent = "—";
+        el.cacheSamplesStatus.textContent = `${player.synth.sampleProgress.loaded}/${player.synth.sampleProgress.total}`;
+        el.cacheStorageStatus.textContent = "僅記憶體快取";
+        return;
+      }
+
+      try {
+        const dataCache = await caches.open(DATA_CACHE_NAME);
+        const dataKeys = await dataCache.keys();
+        const hasBin = dataKeys.some((r) => r.url.endsWith("/songs_java.bin.gz"));
+        const songCount = dataKeys.filter((r) => r.url.includes("/api/v1/songs/")).length;
+
+        const sampleCache = await caches.open(SAMPLE_CACHE_NAME);
+        const sampleKeys = await sampleCache.keys();
+        const mp3Count = sampleKeys.filter((r) => r.url.includes("/audio/salamander/")).length;
+
+        el.cacheLibStatus.textContent = hasBin ? "✅ 已離線下載" : "未下載";
+        el.cacheSongsStatus.textContent = `${songCount} 首`;
+        el.cacheSamplesStatus.textContent = `${Math.max(mp3Count, player.synth.sampleProgress.loaded)} / ${player.synth.sampleProgress.total} 組`;
+
+        if (navigator.storage?.estimate) {
+          const est = await navigator.storage.estimate();
+          const usedMb = ((est.usage ?? 0) / (1024 * 1024)).toFixed(2);
+          const persisted = (await navigator.storage.persisted?.()) ? "（永久保護）" : "";
+          el.cacheStorageStatus.textContent = `${usedMb} MB ${persisted}`.trim();
+        } else {
+          el.cacheStorageStatus.textContent = hasBin ? "約 4.5 MB" : "未知";
+        }
+
+        el.btnCache.textContent = hasBin ? "💾 已快取離線" : "💾 離線快取";
+      } catch {
+        el.cacheStorageStatus.textContent = "無法讀取";
+      }
+    }
+
+    async function downloadFullOfflineCache() {
+      el.btnCacheAll.disabled = true;
+      el.btnCheckUpdate.disabled = true;
+      el.btnClearCache.disabled = true;
+      el.cacheProgressFill.style.width = "8%";
+      el.cacheProgressText.textContent = "正在請求手機持久化儲存權限...";
+
+      try {
+        await navigator.storage?.persist?.();
+        const dataCache = "caches" in window ? await caches.open(DATA_CACHE_NAME) : null;
+
+        const coreFiles = [
+          "./api/v1/manifest.json",
+          "./api/v1/index.json",
+          "./api/v1/categories.json",
+        ];
+        for (let i = 0; i < coreFiles.length; i++) {
+          el.cacheProgressText.textContent = `正在快取曲庫索引 (${i + 1}/${coreFiles.length})...`;
+          const res = await fetch(coreFiles[i], { cache: "no-cache" });
+          if (res.ok && dataCache) {
+            await dataCache.put(coreFiles[i], res.clone());
+          }
+          el.cacheProgressFill.style.width = `${15 + i * 7}%`;
+        }
+
+        el.cacheProgressText.textContent = "正在下載完整壓縮曲庫 (songs_java.bin.gz)...";
+        const binRes = await fetch("./songs_java.bin.gz", { cache: "no-cache" });
+        if (binRes.ok && dataCache) {
+          await dataCache.put("./songs_java.bin.gz", binRes.clone());
+        }
+        el.cacheProgressFill.style.width = "55%";
+
+        el.cacheProgressText.textContent = "正在快取 30 組 Yamaha C5 原聲鋼琴取樣...";
+        await player.synth.preloadSamples({
+          onProgress: (p) => {
+            const pct = 55 + Math.round((p.loaded / p.total) * 45);
+            el.cacheProgressFill.style.width = `${pct}%`;
+            el.cacheProgressText.textContent = `正在快取鋼琴取樣 (${p.loaded}/${p.total})...`;
+          },
+        });
+
+        el.cacheProgressFill.style.width = "100%";
+        el.cacheProgressText.textContent = "✅ 全部曲庫與原聲鋼琴已離線快取完成，斷網也可播放！";
+        await inspectCacheStatus();
+      } catch (err) {
+        el.cacheProgressText.textContent = `快取下載失敗：${err.message}`;
+      } finally {
+        el.btnCacheAll.disabled = false;
+        el.btnCheckUpdate.disabled = false;
+        el.btnClearCache.disabled = false;
+      }
+    }
+
+    el.btnCache.addEventListener("click", async () => {
+      await inspectCacheStatus();
+      if (typeof el.cacheDialog.showModal === "function") {
+        el.cacheDialog.showModal();
+      }
+    });
+    el.btnCloseCache.addEventListener("click", () => el.cacheDialog.close());
+    el.btnCacheAll.addEventListener("click", () => downloadFullOfflineCache());
+
+    el.btnCheckUpdate.addEventListener("click", async () => {
+      el.btnCheckUpdate.disabled = true;
+      el.cacheProgressText.textContent = "正在向伺服器檢查曲庫版本...";
+      try {
+        const res = await api.checkForUpdates();
+        if (res.updated) {
+          el.cacheProgressText.textContent = "發現新版本曲庫！正在重新同步目錄...";
+          await renderSongList();
+          if ("caches" in window) {
+            const dataCache = await caches.open(DATA_CACHE_NAME);
+            const hasBin = (await dataCache.keys()).some((r) => r.url.endsWith("/songs_java.bin.gz"));
+            if (hasBin) {
+              const binRes = await fetch("./songs_java.bin.gz", { cache: "no-cache" });
+              if (binRes.ok) await dataCache.put("./songs_java.bin.gz", binRes.clone());
+            }
+          }
+          el.cacheProgressText.textContent = `✅ 已更新至最新曲庫（${res.manifest.counts.songs} 首曲目）`;
+        } else {
+          el.cacheProgressText.textContent = `✅ 目前已是最新曲庫（${res.manifest.counts.songs} 首曲目）`;
+        }
+        await inspectCacheStatus();
+      } catch (err) {
+        el.cacheProgressText.textContent = `檢查更新失敗（可能處於離線狀態）：${err.message}`;
+      } finally {
+        el.btnCheckUpdate.disabled = false;
+      }
+    });
+
+    el.btnClearCache.addEventListener("click", async () => {
+      el.btnClearCache.disabled = true;
+      try {
+        api.clearCache();
+        if ("caches" in window) {
+          await caches.delete(DATA_CACHE_NAME);
+          await caches.delete(SAMPLE_CACHE_NAME);
+        }
+        el.cacheProgressFill.style.width = "0%";
+        el.cacheProgressText.textContent = "已清除本機曲庫與音色快取（偏好設定已保留）。";
+        await inspectCacheStatus();
+      } finally {
+        el.btnClearCache.disabled = false;
+      }
+    });
+
+    inspectCacheStatus();
 
     el.seek.addEventListener("input", () => {
       isSeeking = true;

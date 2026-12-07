@@ -712,14 +712,21 @@ export class MusicApiClient {
 
     const urls = this.baseUrls.map((base) => joinUrl(base, relativePath));
     const task = (async () => {
-      const result = await this._fetchWithFallback(urls, {
-        cacheKey,
-        responseType: "json",
-        cachedEntry: cached,
-        forceRefresh,
-        signal,
-      });
-      return result.data;
+      try {
+        const result = await this._fetchWithFallback(urls, {
+          cacheKey,
+          responseType: "json",
+          cachedEntry: cached,
+          forceRefresh,
+          signal,
+        });
+        return result.data;
+      } catch (err) {
+        if (!forceRefresh && cached?.data !== undefined && err?.name !== "AbortError") {
+          return cached.data;
+        }
+        throw err;
+      }
     })();
 
     if (!forceRefresh) {

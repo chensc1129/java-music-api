@@ -262,9 +262,13 @@ test("錯誤處理：找不到曲目或全部端點失效拋出 MusicApiError", 
   await assert.rejects(() => failingClient.getIndex(), MusicApiError);
 });
 
-test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與圖示完整", () => {
+test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與離線快取完整", () => {
   assert.ok(fs.existsSync(path.join(DIST_DIR, "sdk/piano-player.js")));
-  assert.ok(fs.existsSync(path.join(DIST_DIR, "sw.js")));
+  const swPath = path.join(DIST_DIR, "sw.js");
+  assert.ok(fs.existsSync(swPath));
+  const swText = fs.readFileSync(swPath, "utf8");
+  assert.ok(swText.includes("DATA_CACHE"));
+  assert.ok(swText.includes("songs_java.bin.gz"));
 
   const manifestPath = path.join(DIST_DIR, "manifest.webmanifest");
   assert.ok(fs.existsSync(manifestPath));
@@ -283,7 +287,31 @@ test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與�
   assert.ok(html.includes("apple-touch-icon"));
   assert.ok(html.includes("./sw.js"));
   assert.ok(html.includes("btnInstall"));
+  assert.ok(html.includes("btnCache"));
+  assert.ok(html.includes("cacheDialog"));
+  assert.ok(html.includes("offlineBadge"));
   assert.ok(!html.includes("../sdk/"));
+});
+
+test("請求管理：離線斷網時自動回退過期快取（stale-if-error）", async () => {
+  const client = createMusicClient({
+    baseUrls: ["https://cdn1.example.test"],
+    mode: "json",
+    cacheTtlMs: 0,
+    retries: 0,
+    fetchImpl: createDistFetchMock(),
+  });
+
+  const onlineIndex = await client.getIndex();
+  assert.ok(onlineIndex.songs.length > 0);
+
+  // 模擬手機進入飛航模式／完全斷網
+  client.fetchImpl = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  const offlineIndex = await client.getIndex();
+  assert.equal(offlineIndex.songs.length, onlineIndex.songs.length);
 });
 
 test("MusicPlayer 支援載入、前瞻排程播歌、調速、移調、跳轉與暫停/停止", async () => {

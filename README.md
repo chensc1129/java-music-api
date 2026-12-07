@@ -40,7 +40,7 @@
 
 - **Android（Chrome / Edge / Samsung Internet）**：點擊右上角 **「📲 安裝到手機」** 按鈕可直接觸發系統原生安裝視窗（或在選單點選「安裝應用程式」）。
 - **iPhone / iPad（Safari）**：點擊 Safari **「分享」** → **「加入主畫面」**，即可從桌面全螢幕開啟（若未看到按鈕可點「📲 安裝到手機」檢視圖解步驟）。
-- **離線快取**：透過 Service Worker（[`demo/sw.js`](./demo/sw.js)）自動快取 App 介面、30 組 Yamaha C5 原聲鋼琴取樣與曾開啟的曲目資料。
+- **手機離線快取管理（「💾 離線快取」）**：透過 Service Worker（[`demo/sw.js`](./demo/sw.js)）分層管理 App Shell、曲庫資料（`DATA_CACHE`）與 30 組 Yamaha C5 鋼琴取樣（`SAMPLE_CACHE`）；點擊右上角 **「💾 離線快取」** 可一鍵將完整壓縮曲庫（`songs_java.bin.gz`）與全部原聲鋼琴取樣下載至手機（約 4.5 MB）並申請持久化儲存，斷網或飛航模式也能完整播放全部曲目，並支援檢視容量、檢查更新與一鍵清除快取。
 - **系統音樂／影片播放通道與鎖屏控制**：
   - 播放音樂時自動取得系統媒體播放通道（Android 透過 `MediaStreamAudioDestinationNode` 取得 `AUDIOFOCUS_GAIN` 並自動暫停其他音樂／影片；iOS 透過 `navigator.audioSession = "playback"` 與近靜音音訊軌占用 Playback 通道，不受實體靜音鍵影響）。
   - 整合 **Media Session API** 與背景 Web Worker 前瞻排程，鎖屏畫面與藍牙耳機皆可顯示目前曲目並控制播放、暫停、上／下一首與拖曳進度；若來電或他 App 搶占焦點會自動暫停。
