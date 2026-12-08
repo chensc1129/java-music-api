@@ -189,7 +189,7 @@ export class PianoSynthesizer extends EventTarget {
     this._reverbMix = clamp(options.reverbMix ?? 0.22, 0, 0.8);
     this._tone = clamp(options.tone ?? 0.48, 0, 1); // 0=極溫潤柔音踏板, 0.5=標準原聲鋼琴, 1=明亮演奏廳
     this._sustain = clamp(options.sustain ?? 0.45, 0, 1); // 自然延音程度
-    this._maxVoices = options.maxVoices ?? 64;
+    this._maxVoices = options.maxVoices ?? 96;
     this._fetchImpl = options.fetchImpl ?? globalThis.fetch?.bind(globalThis);
 
     this._occupyMediaChannel = options.occupyMediaChannel !== false;
@@ -201,6 +201,8 @@ export class PianoSynthesizer extends EventTarget {
     this._ignoreNextAudioPause = false;
     this._silentBlobUrl = null;
     this._ctxStateHandlerAttached = false;
+    this._keepaliveOsc = null;
+    this._keepaliveGain = null;
 
     this._activeVoices = new Set();
     this._voicesByPitch = new Map();
@@ -377,9 +379,30 @@ export class PianoSynthesizer extends EventTarget {
     audioEl.playsInline = true;
     audioEl.setAttribute("playsinline", "");
     audioEl.setAttribute("webkit-playsinline", "");
+    audioEl.setAttribute("aria-hidden", "true");
+    audioEl.style.display = "none";
     audioEl.muted = false;
     audioEl.volume = 1;
     audioEl.preload = "auto";
+    if (document.body && !audioEl.parentNode) {
+      document.body.appendChild(audioEl);
+    }
+    // 借由系統原生媒體執行緒的 timeupdate (~4Hz) 驅動背景心跳，防止手機鎖屏凍結 JS 計時器
+    audioEl.addEventListener("timeupdate", () => {
+      if (this._mediaChannelActive) {
+        this.dispatchEvent(new CustomEvent("channelheartbeat"));
+      }
+    });
+    audioEl.addEventListener("ended", () => {
+      if (this._mediaChannelActive) {
+        try {
+          const p = audioEl.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch {
+          // 忽略重啟例外
+        }
+      }
+    });
     audioEl.addEventListener("pause", () => {
       if (this._ignoreNextAudioPause) {
         this._ignoreNextAudioPause = false;
@@ -387,6 +410,7 @@ export class PianoSynthesizer extends EventTarget {
       }
       if (this._mediaChannelActive) {
         this._mediaChannelActive = false;
+        this._stopStreamKeepalive();
         if (this._outputTarget === "stream") {
           this._connectOutput("destination");
         }
@@ -395,6 +419,47 @@ export class PianoSynthesizer extends EventTarget {
     });
     this._mediaAudioEl = audioEl;
     return audioEl;
+  }
+
+  /**
+   * 餵入極微弱不可聞訊號（30Hz / -88 dBFS）至 MediaStream，避免靜音空檔或換曲期間被 Android Chrome 判定為無聲而中斷背景播放
+   */
+  _startStreamKeepalive(ctx) {
+    if (this._keepaliveOsc || !this._mediaStreamDest) return;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 30;
+      gain.gain.value = 0.00004;
+      osc.connect(gain);
+      gain.connect(this._mediaStreamDest);
+      osc.start();
+      this._keepaliveOsc = osc;
+      this._keepaliveGain = gain;
+    } catch {
+      this._stopStreamKeepalive();
+    }
+  }
+
+  _stopStreamKeepalive() {
+    if (this._keepaliveOsc) {
+      try {
+        this._keepaliveOsc.stop();
+        this._keepaliveOsc.disconnect();
+      } catch {
+        // 忽略清理例外
+      }
+      this._keepaliveOsc = null;
+    }
+    if (this._keepaliveGain) {
+      try {
+        this._keepaliveGain.disconnect();
+      } catch {
+        // 忽略清理例外
+      }
+      this._keepaliveGain = null;
+    }
   }
 
   /**
@@ -429,17 +494,20 @@ export class PianoSynthesizer extends EventTarget {
         audioEl.srcObject = this._mediaStreamDest.stream;
       }
       this._connectOutput("stream");
+      this._startStreamKeepalive(ctx);
       this._mediaChannelActive = true;
       try {
         const playPromise = audioEl.play();
         if (playPromise && typeof playPromise.catch === "function") {
           playPromise.catch(() => {
             this._mediaChannelActive = false;
+            this._stopStreamKeepalive();
             this._connectOutput("destination");
           });
         }
       } catch {
         this._mediaChannelActive = false;
+        this._stopStreamKeepalive();
         this._connectOutput("destination");
       }
       return this._mediaChannelActive;
@@ -473,6 +541,7 @@ export class PianoSynthesizer extends EventTarget {
    */
   releaseMediaChannel({ resetSession = false } = {}) {
     this._mediaChannelActive = false;
+    this._stopStreamKeepalive();
     if (this._mediaAudioEl && !this._mediaAudioEl.paused) {
       this._ignoreNextAudioPause = true;
       try {
@@ -920,7 +989,7 @@ export class MusicPlayer extends EventTarget {
     super();
     this.synth = options.synthesizer ?? new PianoSynthesizer(options);
     this._lookaheadSec = options.lookaheadSec ?? 0.16;
-    this._backgroundLookaheadSec = options.backgroundLookaheadSec ?? 1.5;
+    this._backgroundLookaheadSec = options.backgroundLookaheadSec ?? 4.0;
     this._scheduleIntervalMs = options.scheduleIntervalMs ?? 25;
     this._enableMediaSession = options.mediaSession !== false;
     this._album = options.album ?? "Java Music 鋼琴曲庫";
@@ -951,11 +1020,24 @@ export class MusicPlayer extends EventTarget {
           this.pause();
         }
       });
+      this.synth.addEventListener("channelheartbeat", () => {
+        if (this._status === "playing") {
+          this._schedulerTick();
+        }
+      });
     }
 
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       this._onVisibilityChange = () => {
-        if (document.hidden && this._status === "playing") {
+        if (this._status !== "playing") return;
+        if (document.hidden) {
+          if (!this.synth.mediaChannelActive?.active) {
+            this.synth.acquireMediaChannel?.();
+          }
+          this._schedulerTick();
+        } else {
+          const p = this.synth.resume?.();
+          if (p && typeof p.catch === "function") p.catch(() => {});
           this._schedulerTick();
         }
       };
@@ -1187,6 +1269,10 @@ export class MusicPlayer extends EventTarget {
   _schedulerTick() {
     if (this._status !== "playing") return;
     const ctx = this.synth.audioContext;
+    if (ctx.state === "suspended") {
+      const p = this.synth.resume?.();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
     const now = ctx.currentTime;
     const isHidden = typeof document !== "undefined" && document.hidden;
     const lookahead = isHidden

@@ -519,4 +519,78 @@ test("MusicPlayer 系統媒體通道生命週期、焦點中斷自動暫停與 M
   }
 });
 
+test("MusicPlayer 背景鎖屏防中斷：channelheartbeat 驅動排程與 suspended 自動喚醒", async () => {
+  const triggered = [];
+  let resumeCalls = 0;
+
+  class MockBgSynth extends EventTarget {
+    constructor() {
+      super();
+      this.ctx = { currentTime: 1.0, state: "running" };
+    }
+    get audioContext() {
+      return this.ctx;
+    }
+    async resume() {
+      resumeCalls += 1;
+      this.ctx.state = "running";
+      return this.ctx;
+    }
+    acquireMediaChannel() {
+      return true;
+    }
+    releaseMediaChannel() {}
+    triggerNote(n) {
+      triggered.push(n);
+      return { releaseAt() {} };
+    }
+    stopAll() {}
+    setVolume() {}
+    setReverb() {}
+  }
+
+  const synth = new MockBgSynth();
+  const player = new MusicPlayer({
+    synthesizer: synth,
+    lookaheadSec: 0.2,
+    backgroundLookaheadSec: 4.0,
+    scheduleIntervalMs: 60_000, // 模擬背景 JS 計時器被手機系統嚴重節流
+  });
+
+  player.load({
+    id: "bg-song",
+    title: "Background Test",
+    categories: ["Test"],
+    tickMs: 50,
+    versions: [
+      {
+        name: "原版",
+        notes: [
+          [0, 60, 80, 4],   // 0ms
+          [40, 64, 80, 4],  // 2000ms
+        ],
+      },
+    ],
+  });
+
+  try {
+    await player.play();
+    assert.equal(triggered.length, 1);
+
+    // 模擬手機關螢幕後 AudioContext 暫時 suspended 且時間推進至 1.95s
+    synth.ctx.state = "suspended";
+    synth.ctx.currentTime = 2.95;
+
+    // 由原生 <audio> timeupdate 觸發 channelheartbeat（即使 setInterval 被凍結）
+    synth.dispatchEvent(new CustomEvent("channelheartbeat"));
+    assert.equal(triggered.length, 2);
+    assert.equal(triggered[1].pitch, 64);
+    assert.ok(resumeCalls >= 2);
+    assert.equal(synth.ctx.state, "running");
+  } finally {
+    player.stop();
+  }
+});
+
+
 

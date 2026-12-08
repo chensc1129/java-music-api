@@ -841,22 +841,33 @@
         if (playHistory.length > 50) playHistory.shift();
       }
       selectedSongId = id;
-      await renderSongList();
-      if (token !== selectionToken) return;
       el.nowTitle.textContent = "載入音符中...";
-      const detail = await api.getSong(id);
-      if (token !== selectionToken) return;
-      currentSongDetail = detail;
 
-      el.versionSelect.innerHTML = "";
-      currentSongDetail.versions.forEach((v, idx) => {
-        const opt = document.createElement("option");
-        opt.value = String(idx);
-        opt.textContent = `${v.name} (${v.noteCount} 音符 · ${formatMs(v.durationMs)})`;
-        el.versionSelect.appendChild(opt);
-      });
-      el.versionSelect.disabled = false;
-      loadVersion(0, autoPlay);
+      try {
+        const detail = await api.getSong(id);
+        if (token !== selectionToken) return;
+        currentSongDetail = detail;
+
+        el.versionSelect.innerHTML = "";
+        currentSongDetail.versions.forEach((v, idx) => {
+          const opt = document.createElement("option");
+          opt.value = String(idx);
+          opt.textContent = `${v.name} (${v.noteCount} 音符 · ${formatMs(v.durationMs)})`;
+          el.versionSelect.appendChild(opt);
+        });
+        el.versionSelect.disabled = false;
+        loadVersion(0, autoPlay);
+      } catch (err) {
+        if (token === selectionToken) {
+          el.nowTitle.textContent = "載入曲目失敗";
+          el.nowSub.textContent = err?.message ?? String(err);
+        }
+        return;
+      }
+
+      if (!document.hidden) {
+        renderSongList().catch(() => {});
+      }
     }
 
     function loadVersion(verIdx, autoPlay = false) {
