@@ -498,6 +498,7 @@
       reverbMix: 0.22,
       tone: 0.48,
       sustain: 0.45,
+      mediaChannelAudioUrl: "./keepalive.mp3",
       artwork: [
         { src: "./icons/icon-192.png", sizes: "192x192", type: "image/png" },
         { src: "./icons/icon-512.png", sizes: "512x512", type: "image/png" },
@@ -505,6 +506,16 @@
       onNextTrack: () => playNext(),
       onPreviousTrack: () => playPrev(),
     });
+
+    // 行動端首次觸控即同步解鎖 iOS AudioSession(playback) 與 Web Audio 硬體輸出
+    const unlockOnFirstGesture = () => {
+      try {
+        player.synth.unlockAudio?.();
+      } catch {}
+    };
+    window.addEventListener("touchend", unlockOnFirstGesture, { once: true, passive: true });
+    window.addEventListener("pointerup", unlockOnFirstGesture, { once: true, passive: true });
+    window.addEventListener("click", unlockOnFirstGesture, { once: true, passive: true });
 
     const el = {
       status: document.getElementById("status"),
@@ -662,7 +673,11 @@
         ctx.fillStyle = `hsl(${hue}, 88%, ${light}%)`;
         const pad = Math.max(1, g.w * 0.08);
         ctx.beginPath();
-        ctx.roundRect(g.x + pad, yTop, Math.max(2, g.w - pad * 2), barH, 3 * dpr);
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(g.x + pad, yTop, Math.max(2, g.w - pad * 2), barH, 3 * dpr);
+        } else {
+          ctx.rect(g.x + pad, yTop, Math.max(2, g.w - pad * 2), barH);
+        }
         ctx.fill();
       }
 
@@ -696,7 +711,7 @@
       requestAnimationFrame(drawLoop);
     }
 
-    // 允許滑鼠點擊底部鋼琴鍵試聽
+    // 允許滑鼠／觸控點擊底部鋼琴鍵試聽
     el.roll.addEventListener("pointerdown", async (ev) => {
       const rect = el.roll.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
@@ -720,6 +735,7 @@
         }
       }
       if (hitMidi !== null) {
+        player.synth.unlockAudio?.();
         await player.synth.resume();
         player.synth.triggerNote({ pitch: hitMidi, velocity: 96, durationSec: 0.65 });
         manualKeys.add(hitMidi);
@@ -751,17 +767,43 @@
     function syncChannelBadge() {
       const s = player.getState();
       const mc = player.synth.mediaChannelActive;
-      const active = s.status === "playing" || mc?.active;
-      el.channelBadge.classList.toggle("active", Boolean(active));
-      if (active) {
-        el.channelBadge.textContent =
-          mc?.mode === "stream"
-            ? "🎵 媒體播放通道使用中"
-            : "🎵 媒體 Playback 通道使用中";
+      const isPlaying = s.status === "playing";
+      const ctxBlocked =
+        isPlaying &&
+        mc?.contextState &&
+        mc.contextState !== "running" &&
+        mc.contextState !== "uninitialized";
+
+      if (ctxBlocked) {
+        el.channelBadge.classList.remove("active");
+        el.channelBadge.textContent = "🔇 點此啟用手機聲音";
+        el.channelBadge.style.cursor = "pointer";
+        return;
+      }
+
+      if (isPlaying && mc?.active) {
+        el.channelBadge.classList.add("active");
+        el.channelBadge.textContent = "🎵 系統媒體通道使用中";
+        el.channelBadge.style.cursor = "default";
+      } else if (isPlaying) {
+        el.channelBadge.classList.remove("active");
+        el.channelBadge.textContent = "🔊 播放中（點此啟用媒體通道）";
+        el.channelBadge.style.cursor = "pointer";
       } else {
+        el.channelBadge.classList.remove("active");
         el.channelBadge.textContent = "🔊 媒體通道：待命";
+        el.channelBadge.style.cursor = "default";
       }
     }
+
+    el.channelBadge.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      const p = player.synth.resume?.();
+      if (p && typeof p.then === "function") p.then(syncChannelBadge).catch(() => {});
+      syncChannelBadge();
+    });
+    player.synth.addEventListener("channelstatechange", syncChannelBadge);
+    player.synth.addEventListener("contextstatechange", syncChannelBadge);
 
     function syncButtons() {
       const s = player.getState();

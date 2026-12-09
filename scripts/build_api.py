@@ -382,7 +382,7 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
         else:
             (out_dir / "index.html").write_text(SITE_HTML, encoding="utf-8")
 
-        for pwa_file in ("manifest.webmanifest", "sw.js"):
+        for pwa_file in ("manifest.webmanifest", "sw.js", "keepalive.mp3"):
             src_file = demo_dir / pwa_file
             if src_file.exists():
                 shutil.copy2(src_file, out_dir / pwa_file)

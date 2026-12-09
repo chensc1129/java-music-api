@@ -1,4 +1,4 @@
-const APP_CACHE = "java-music-app-v2";
+const APP_CACHE = "java-music-app-v3";
 const DATA_CACHE = "java-music-data-v1";
 const SAMPLE_CACHE = "java-music-samples-v1";
 
@@ -6,6 +6,7 @@ const APP_SHELL_URLS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
+  "./keepalive.mp3",
   "./sdk/music-api.js",
   "./sdk/piano-player.js",
   "./icons/icon-180.png",
@@ -89,6 +90,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.origin === self.location.origin) {
+    if (url.pathname.endsWith("/keepalive.mp3")) {
+      event.respondWith(cacheFirst(request, APP_CACHE));
+      return;
+    }
+
     if (url.pathname.includes("/icons/")) {
       event.respondWith(cacheFirst(request, SAMPLE_CACHE));
       return;

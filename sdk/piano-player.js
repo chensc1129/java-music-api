@@ -51,7 +51,11 @@ function createPianoWave(ctx, harmonicWeights) {
   for (let i = 0; i < harmonicWeights.length; i += 1) {
     imag[i + 1] = harmonicWeights[i];
   }
-  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  try {
+    return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  } catch {
+    return ctx.createPeriodicWave(real, imag);
+  }
 }
 
 /**
@@ -114,32 +118,35 @@ function registerGainCompensation(midi) {
 
 /**
  * 偵測最適合當前裝置的系統音樂／影片播放通道模式：
- * - "stream": Android / 桌面 Chromium / Firefox 使用 MediaStream -> <audio> 取得真實 AudioFocus
- * - "silent-audio": iOS Safari / WebKit 使用循環近靜音 WAV + navigator.audioSession 占用 Playback 通道
+ * - "media-element": 跨平台統一模式（Android Chrome/PWA、iOS Safari/PWA、Firefox、桌面瀏覽器）
+ *   Web Audio 直接輸出至 ctx.destination，同時以 ≥10 秒有限長度之極微弱循環 <audio> 取得真實系統媒體通道
+ *   （Android 觸發 STREAM_MUSIC AudioFocus、通知列與鎖屏控制器、前景媒體服務；iOS 搭配 audioSession="playback" 繞過靜音開關）
+ *   註：Chromium 會將 MediaStream (<audio srcObject>) 歸類為不可控 one_shot_player，不會觸發 Android 媒體通知與焦點，故預設改用 media-element。
  * - "none": 非瀏覽器環境（如 Node.js 測試）
  */
-export function detectMediaChannelMode(ctx) {
+export function detectMediaChannelMode() {
   if (typeof document === "undefined" || typeof navigator === "undefined") {
     return "none";
   }
-  const ua = navigator.userAgent || "";
-  const isIOS =
-    /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isSafariWebKit =
-    /AppleWebKit/i.test(ua) &&
-    !/Chrome|CriOS|Edg|EdgiOS|Firefox|FxiOS|OPR|Android/i.test(ua);
+  return "media-element";
+}
 
-  if (!isIOS && !isSafariWebKit && typeof ctx?.createMediaStreamDestination === "function") {
-    return "stream";
-  }
-  return "silent-audio";
+function isIOSDevice() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
 }
 
 /**
- * 建立約 10 秒 8kHz 16-bit PCM 近靜音 WAV Blob URL（-90 dBFS 極微弱訊號，人耳不可聞但可讓 iOS 維持 Playback 音訊通道）
+ * 建立 12 秒 44.1kHz 16-bit PCM 近靜音 WAV Blob URL（30Hz ±3 LSB ≈ -81 dBFS）
+ * - 時長 ≥ 5 秒：滿足 Android Chrome 顯示系統媒體通知與取得 Media AudioFocus 的門檻
+ * - 44.1kHz 標準取樣率：避免 iOS CoreAudio 硬體取樣率衝突
+ * - 非純零極微弱訊號：人耳完全不可聞，同時避免瀏覽器靜音偵測略過媒體通道
  */
-function createNearSilentWavBlobUrl(durationSec = 10, sampleRate = 8000) {
+function createNearSilentWavBlobUrl(durationSec = 12, sampleRate = 44100) {
   const numSamples = Math.floor(durationSec * sampleRate);
   const dataSize = numSamples * 2;
   const buffer = new ArrayBuffer(44 + dataSize);
@@ -165,9 +172,10 @@ function createNearSilentWavBlobUrl(durationSec = 10, sampleRate = 8000) {
   writeAscii(36, "data");
   view.setUint32(40, dataSize, true);
 
+  const phaseStep = (2 * Math.PI * 30) / sampleRate;
   for (let i = 0; i < numSamples; i += 1) {
-    // 每 64 個取樣寫入 ±1 LSB，避免純零偵測同時完全無可聞底噪
-    const sample = (i & 63) === 0 ? ((i & 64) === 0 ? 1 : -1) : 0;
+    // 30Hz 極微弱正弦波（±3 LSB ≈ -81 dBFS），人耳不可聞且每幀皆為非零有效訊號
+    const sample = Math.round(Math.sin(i * phaseStep) * 3);
     view.setInt16(44 + i * 2, sample, true);
   }
 
@@ -193,13 +201,17 @@ export class PianoSynthesizer extends EventTarget {
     this._fetchImpl = options.fetchImpl ?? globalThis.fetch?.bind(globalThis);
 
     this._occupyMediaChannel = options.occupyMediaChannel !== false;
-    this._mediaChannelMode = options.mediaChannelMode ?? "auto"; // "auto" | "stream" | "silent-audio" | "none"
+    this._mediaChannelMode = options.mediaChannelMode ?? "auto"; // "auto" | "media-element" | "silent-audio" | "stream" | "none"
+    this._mediaChannelAudioUrl = options.mediaChannelAudioUrl ?? null;
     this._outputTarget = "destination";
     this._mediaStreamDest = null;
     this._mediaAudioEl = null;
     this._mediaChannelActive = false;
+    this._mediaAudioPlaying = false;
+    this._startingMediaChannel = false;
     this._ignoreNextAudioPause = false;
     this._silentBlobUrl = null;
+    this._audioUnlocked = false;
     this._ctxStateHandlerAttached = false;
     this._keepaliveOsc = null;
     this._keepaliveGain = null;
@@ -210,6 +222,9 @@ export class PianoSynthesizer extends EventTarget {
     this._preloadPromise = null;
     this._loadedCount = 0;
     this._initialized = false;
+
+    // 盡早將 iOS AudioSession 設為 playback（必須在建立 AudioContext 之前，才能繞過實體靜音開關）
+    this._ensurePlaybackAudioSession();
 
     if (options.autoPreload !== false && this._engineMode === "sample" && typeof window !== "undefined") {
       this.preloadSamples().catch(() => {
@@ -233,14 +248,32 @@ export class PianoSynthesizer extends EventTarget {
   get mediaChannelActive() {
     const mode = this._ctx
       ? this._resolveMediaChannelMode(this._ctx)
-      : this._mediaChannelMode;
+      : this._resolveMediaChannelMode(null);
     return {
-      active: this._mediaChannelActive,
+      active: this._mediaChannelActive && (mode === "none" || this._mediaAudioPlaying || this._startingMediaChannel),
+      playing: this._mediaAudioPlaying,
       mode,
+      contextState: this._ctx?.state ?? "uninitialized",
     };
   }
 
+  _ensurePlaybackAudioSession() {
+    if (!this._occupyMediaChannel) return;
+    if (typeof navigator !== "undefined" && navigator.audioSession) {
+      try {
+        if (navigator.audioSession.type !== "playback") {
+          navigator.audioSession.type = "playback";
+        }
+      } catch {
+        // 忽略不支援寫入 audioSession 的瀏覽器
+      }
+    }
+  }
+
   _resolveMediaChannelMode(ctx) {
+    if (this._mediaChannelMode === "silent-audio") {
+      return "media-element";
+    }
     if (this._mediaChannelMode !== "auto") {
       return this._mediaChannelMode;
     }
@@ -248,19 +281,32 @@ export class PianoSynthesizer extends EventTarget {
   }
 
   _getDecodeContext() {
-    if (this._ctx) return this._ctx;
+    if (this._ctx && this._ctx.state !== "closed") return this._ctx;
     if (!this._decodeCtx) {
       const OfflineCtx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
       if (OfflineCtx) {
-        this._decodeCtx = new OfflineCtx(2, 44100, 44100);
-      } else {
-        return this._ensureContext();
+        try {
+          this._decodeCtx = new OfflineCtx(2, 44100, 44100);
+        } catch {
+          this._decodeCtx = null;
+        }
       }
     }
     return this._decodeCtx;
   }
 
   _ensureContext() {
+    // 必須在 new AudioContext() 之前設定 iOS playback session，避免被歸類為 ambient 導致靜音開關下無聲
+    this._ensurePlaybackAudioSession();
+
+    if (this._ctx && this._ctx.state === "closed") {
+      this._ctx = null;
+      this._initialized = false;
+      this._ctxStateHandlerAttached = false;
+      this._mediaStreamDest = null;
+      this._keepaliveOsc = null;
+      this._keepaliveGain = null;
+    }
     if (!this._ctx) {
       const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AudioCtx) {
@@ -295,7 +341,7 @@ export class PianoSynthesizer extends EventTarget {
     this._eqHighShelf.type = "highshelf";
     this._eqHighShelf.frequency.value = 5600;
 
-    this._applyToneEq(ctx.currentTime);
+    this._applyToneEq(ctx.currentTime, true);
 
     // 總線動態壓縮器（平滑大型和弦峰值、防止破音）
     this._compressor = ctx.createDynamicsCompressor();
@@ -337,8 +383,10 @@ export class PianoSynthesizer extends EventTarget {
     if (!this._ctxStateHandlerAttached && typeof ctx.addEventListener === "function") {
       this._ctxStateHandlerAttached = true;
       ctx.addEventListener("statechange", () => {
-        if (this._mediaChannelActive && ctx.state === "interrupted") {
+        this.dispatchEvent(new CustomEvent("contextstatechange", { detail: { state: ctx.state } }));
+        if (this._mediaChannelActive && !this._startingMediaChannel && ctx.state === "interrupted") {
           this._mediaChannelActive = false;
+          this._mediaAudioPlaying = false;
           this.dispatchEvent(new CustomEvent("channelinterrupted"));
         }
       });
@@ -380,13 +428,26 @@ export class PianoSynthesizer extends EventTarget {
     audioEl.setAttribute("playsinline", "");
     audioEl.setAttribute("webkit-playsinline", "");
     audioEl.setAttribute("aria-hidden", "true");
-    audioEl.style.display = "none";
+    // 不可使用 display:none（iOS Safari / 部分 WebView 會略過或停用隱藏的媒體元素）
+    audioEl.style.position = "fixed";
+    audioEl.style.left = "-9999px";
+    audioEl.style.top = "-9999px";
+    audioEl.style.width = "1px";
+    audioEl.style.height = "1px";
+    audioEl.style.opacity = "0.001";
+    audioEl.style.pointerEvents = "none";
     audioEl.muted = false;
     audioEl.volume = 1;
+    audioEl.loop = true;
     audioEl.preload = "auto";
     if (document.body && !audioEl.parentNode) {
       document.body.appendChild(audioEl);
     }
+    audioEl.addEventListener("playing", () => {
+      this._mediaAudioPlaying = true;
+      this._startingMediaChannel = false;
+      this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
+    });
     // 借由系統原生媒體執行緒的 timeupdate (~4Hz) 驅動背景心跳，防止手機鎖屏凍結 JS 計時器
     audioEl.addEventListener("timeupdate", () => {
       if (this._mediaChannelActive) {
@@ -396,6 +457,7 @@ export class PianoSynthesizer extends EventTarget {
     audioEl.addEventListener("ended", () => {
       if (this._mediaChannelActive) {
         try {
+          audioEl.currentTime = 0;
           const p = audioEl.play();
           if (p && typeof p.catch === "function") p.catch(() => {});
         } catch {
@@ -404,16 +466,20 @@ export class PianoSynthesizer extends EventTarget {
       }
     });
     audioEl.addEventListener("pause", () => {
+      const wasPlaying = this._mediaAudioPlaying;
+      this._mediaAudioPlaying = false;
       if (this._ignoreNextAudioPause) {
         this._ignoreNextAudioPause = false;
+        this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
         return;
       }
-      if (this._mediaChannelActive) {
+      if (this._mediaChannelActive && wasPlaying && !this._startingMediaChannel) {
         this._mediaChannelActive = false;
         this._stopStreamKeepalive();
         if (this._outputTarget === "stream") {
           this._connectOutput("destination");
         }
+        this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
         this.dispatchEvent(new CustomEvent("channelinterrupted"));
       }
     });
@@ -422,7 +488,7 @@ export class PianoSynthesizer extends EventTarget {
   }
 
   /**
-   * 餵入極微弱不可聞訊號（30Hz / -88 dBFS）至 MediaStream，避免靜音空檔或換曲期間被 Android Chrome 判定為無聲而中斷背景播放
+   * 餵入極微弱不可聞訊號（30Hz / -88 dBFS）至 MediaStream（僅在手動指定 stream 模式時使用）
    */
   _startStreamKeepalive(ctx) {
     if (this._keepaliveOsc || !this._mediaStreamDest) return;
@@ -462,17 +528,68 @@ export class PianoSynthesizer extends EventTarget {
     }
   }
 
+  _getCompanionAudioUrl({ forceWavFallback = false } = {}) {
+    if (!forceWavFallback && this._mediaChannelAudioUrl) {
+      return this._mediaChannelAudioUrl;
+    }
+    if (!this._silentBlobUrl && typeof URL?.createObjectURL === "function") {
+      this._silentBlobUrl = createNearSilentWavBlobUrl();
+    }
+    return this._silentBlobUrl;
+  }
+
+  /**
+   * 於使用者點擊／觸碰手勢當下同步解鎖 iOS / Android Web Audio
+   * 1. 先設 navigator.audioSession.type = "playback"（必須早於 AudioContext 建立）
+   * 2. 建立／恢復 AudioContext（同時處理 suspended 與 iOS 獨有的 interrupted 狀態）
+   * 3. 同步播放 1 取樣靜音 AudioBufferSourceNode 啟動 iOS Safari 硬體音訊渲染管線
+   */
+  unlockAudio() {
+    this._ensurePlaybackAudioSession();
+    const ctx = this._ensureContext();
+
+    if (ctx.state !== "running" && typeof ctx.resume === "function") {
+      try {
+        const p = ctx.resume();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch {
+        // 忽略預解鎖錯誤
+      }
+    }
+
+    // 在使用者手勢堆疊內同步送出 1 sample 靜音緩衝，確保 iOS Safari / PWA 解鎖 Web Audio 硬體輸出
+    if (!this._audioUnlocked || ctx.state !== "running") {
+      try {
+        const sr = ctx.sampleRate || 44100;
+        const buf = ctx.createBuffer(1, 1, sr);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+        this._audioUnlocked = true;
+      } catch {
+        // 忽略靜音預熱例外
+      }
+    }
+
+    // 若頁面載入時 OfflineAudioContext 解碼失敗，待真實 AudioContext 建立後補載原聲取樣
+    if (
+      this._engineMode === "sample" &&
+      this._loadedCount === 0 &&
+      !this._preloadPromise &&
+      typeof this._fetchImpl === "function"
+    ) {
+      this.preloadSamples().catch(() => {});
+    }
+
+    return ctx;
+  }
+
   /**
    * 取得系統音樂／影片播放通道（需於使用者互動或播放開始時呼叫）
    */
   acquireMediaChannel() {
-    if (typeof navigator !== "undefined" && navigator.audioSession) {
-      try {
-        navigator.audioSession.type = "playback";
-      } catch {
-        // 忽略不支援寫入 audioSession 的瀏覽器
-      }
-    }
+    this._ensurePlaybackAudioSession();
     if (!this._occupyMediaChannel || typeof document === "undefined") {
       return false;
     }
@@ -483,6 +600,10 @@ export class PianoSynthesizer extends EventTarget {
 
     const audioEl = this._ensureMediaAudioEl();
     if (!audioEl) return false;
+
+    if (document.body && !audioEl.parentNode) {
+      document.body.appendChild(audioEl);
+    }
 
     this._ignoreNextAudioPause = false;
 
@@ -495,17 +616,32 @@ export class PianoSynthesizer extends EventTarget {
       }
       this._connectOutput("stream");
       this._startStreamKeepalive(ctx);
+      if (this._mediaChannelActive && !audioEl.paused) {
+        return true;
+      }
       this._mediaChannelActive = true;
+      this._startingMediaChannel = true;
       try {
         const playPromise = audioEl.play();
-        if (playPromise && typeof playPromise.catch === "function") {
-          playPromise.catch(() => {
-            this._mediaChannelActive = false;
-            this._stopStreamKeepalive();
-            this._connectOutput("destination");
-          });
+        if (playPromise && typeof playPromise.then === "function") {
+          playPromise
+            .then(() => {
+              this._startingMediaChannel = false;
+              this._mediaAudioPlaying = true;
+              this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
+            })
+            .catch(() => {
+              this._startingMediaChannel = false;
+              this._mediaAudioPlaying = false;
+              this._mediaChannelActive = false;
+              this._stopStreamKeepalive();
+              this._connectOutput("destination");
+              this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
+            });
         }
       } catch {
+        this._startingMediaChannel = false;
+        this._mediaAudioPlaying = false;
         this._mediaChannelActive = false;
         this._stopStreamKeepalive();
         this._connectOutput("destination");
@@ -513,26 +649,70 @@ export class PianoSynthesizer extends EventTarget {
       return this._mediaChannelActive;
     }
 
-    // iOS Safari / WebKit: 維持 Web Audio 輸出並以近靜音 WAV <audio> 占用 AVAudioSession Playback 通道
+    // 跨平台統一 media-element 模式：
+    // Web Audio 直接輸出至 ctx.destination，並以 12 秒循環極微弱音訊（優先使用靜態 MP3，失敗則自動回退 44.1kHz WAV Blob）
+    // 讓 Android Chrome/PWA 觸發真實 STREAM_MUSIC AudioFocus + 系統媒體通知列 + 鎖屏控制 + 前景媒體服務，
+    // 同時讓 iOS Safari/PWA 穩固維持 AVAudioSession Playback 通道與鎖屏心跳。
     this._connectOutput("destination");
-    if (!this._silentBlobUrl) {
-      this._silentBlobUrl = createNearSilentWavBlobUrl();
+    if (audioEl.srcObject) {
+      audioEl.srcObject = null;
     }
-    if (audioEl.src !== this._silentBlobUrl) {
-      audioEl.src = this._silentBlobUrl;
+
+    const desiredUrl = this._getCompanionAudioUrl();
+    if (!desiredUrl) {
+      return false;
+    }
+    const currentAttrSrc = audioEl.getAttribute("src");
+    if (currentAttrSrc !== desiredUrl) {
+      audioEl.setAttribute("src", desiredUrl);
     }
     audioEl.loop = true;
-    this._mediaChannelActive = true;
-    try {
-      const playPromise = audioEl.play();
-      if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {
-          this._mediaChannelActive = false;
-        });
-      }
-    } catch {
-      this._mediaChannelActive = false;
+    audioEl.muted = false;
+    audioEl.volume = 1;
+
+    // 若伴隨音訊已在播放或啟動中，切歌時直接延續，避免重複呼叫 play() 觸發手勢過期或中斷
+    if (this._mediaChannelActive && (!audioEl.paused || this._startingMediaChannel)) {
+      return true;
     }
+
+    this._mediaChannelActive = true;
+    this._startingMediaChannel = true;
+    const startPlayback = (allowWavFallback) => {
+      try {
+        const playPromise = audioEl.play();
+        if (playPromise && typeof playPromise.then === "function") {
+          playPromise
+            .then(() => {
+              this._startingMediaChannel = false;
+              this._mediaAudioPlaying = true;
+              this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
+            })
+            .catch(() => {
+              // 若靜態 MP3 因離線或路徑載入失敗，自動回退至內建 44.1kHz 12 秒 WAV Blob URL 重試
+              if (allowWavFallback && this._mediaChannelAudioUrl) {
+                const wavUrl = this._getCompanionAudioUrl({ forceWavFallback: true });
+                if (wavUrl && audioEl.getAttribute("src") !== wavUrl) {
+                  audioEl.setAttribute("src", wavUrl);
+                  startPlayback(false);
+                  return;
+                }
+              }
+              this._startingMediaChannel = false;
+              this._mediaAudioPlaying = false;
+              this._mediaChannelActive = false;
+              this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
+            });
+        } else {
+          this._startingMediaChannel = false;
+          this._mediaAudioPlaying = !audioEl.paused;
+        }
+      } catch {
+        this._startingMediaChannel = false;
+        this._mediaAudioPlaying = false;
+        this._mediaChannelActive = false;
+      }
+    };
+    startPlayback(true);
     return this._mediaChannelActive;
   }
 
@@ -541,6 +721,8 @@ export class PianoSynthesizer extends EventTarget {
    */
   releaseMediaChannel({ resetSession = false } = {}) {
     this._mediaChannelActive = false;
+    this._startingMediaChannel = false;
+    this._mediaAudioPlaying = false;
     this._stopStreamKeepalive();
     if (this._mediaAudioEl && !this._mediaAudioEl.paused) {
       this._ignoreNextAudioPause = true;
@@ -553,24 +735,48 @@ export class PianoSynthesizer extends EventTarget {
     if (this._outputTarget === "stream" && this._ctx) {
       this._connectOutput("destination");
     }
-    if (resetSession && typeof navigator !== "undefined" && navigator.audioSession) {
+    // iOS 保留 playback session，避免停止後再次點擊或彈琴鍵被實體靜音開關靜音或觸發 WebKit 音訊路由異常
+    if (resetSession && !isIOSDevice() && typeof navigator !== "undefined" && navigator.audioSession) {
       try {
         navigator.audioSession.type = "auto";
       } catch {
         // 忽略 audioSession 例外
       }
     }
+    this.dispatchEvent(new CustomEvent("channelstatechange", { detail: this.mediaChannelActive }));
   }
 
-  _applyToneEq(time) {
+  _applyToneEq(time, immediate = false) {
     if (!this._eqPresence || !this._eqHighShelf) return;
     // tone = 0 (柔和毛氈) -> -6.5dB @ 3.15kHz, -8dB @ 5.6kHz
     // tone = 0.5 (標準平台鋼琴) -> -3.2dB @ 3.15kHz, -3.5dB @ 5.6kHz
     // tone = 1.0 (明亮清脆) -> -0.5dB @ 3.15kHz, +0.5dB @ 5.6kHz
     const presenceGain = -6.5 + this._tone * 6.0;
     const highShelfGain = -8.0 + this._tone * 8.5;
-    this._eqPresence.gain.setTargetAtTime(presenceGain, time, 0.03);
-    this._eqHighShelf.gain.setTargetAtTime(highShelfGain, time, 0.03);
+    if (immediate) {
+      this._eqPresence.gain.value = presenceGain;
+      this._eqHighShelf.gain.value = highShelfGain;
+    } else {
+      this._eqPresence.gain.setTargetAtTime(presenceGain, time, 0.03);
+      this._eqHighShelf.gain.setTargetAtTime(highShelfGain, time, 0.03);
+    }
+  }
+
+  _decodeAudioBuffer(ctx, arrayBuf) {
+    return new Promise((resolve, reject) => {
+      try {
+        const maybePromise = ctx.decodeAudioData(
+          arrayBuf,
+          (decoded) => resolve(decoded),
+          (err) => reject(err ?? new Error("decodeAudioData failed"))
+        );
+        if (maybePromise && typeof maybePromise.then === "function") {
+          maybePromise.then(resolve, reject);
+        }
+      } catch (err) {
+        reject(err);
+      }
+    });
   }
 
   /**
@@ -589,6 +795,9 @@ export class PianoSynthesizer extends EventTarget {
 
     this._preloadPromise = (async () => {
       const decodeCtx = this._getDecodeContext();
+      if (!decodeCtx) {
+        return this.sampleProgress;
+      }
       const queue = [...PRIORITY_LOAD_ORDER];
       const concurrency = 6;
 
@@ -602,7 +811,8 @@ export class PianoSynthesizer extends EventTarget {
             const res = await this._fetchImpl(url);
             if (!res.ok) continue;
             const arrayBuf = await res.arrayBuffer();
-            const audioBuf = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+            const activeDecodeCtx = this._ctx && this._ctx.state !== "closed" ? this._ctx : decodeCtx;
+            const audioBuf = await this._decodeAudioBuffer(activeDecodeCtx, arrayBuf.slice(0));
             this._sampleBuffers.set(sampleMidi, audioBuf);
             this._loadedCount = this._sampleBuffers.size;
 
@@ -653,9 +863,18 @@ export class PianoSynthesizer extends EventTarget {
   }
 
   async resume() {
+    this._ensurePlaybackAudioSession();
     const ctx = this._ensureContext();
-    if (ctx.state === "suspended") {
-      await ctx.resume();
+    // 同時處理標準 "suspended" 與 iOS Safari 專屬 "interrupted" 狀態，並加入逾時保護避免非手勢下永久卡死
+    if (ctx.state !== "running" && typeof ctx.resume === "function") {
+      try {
+        await Promise.race([
+          ctx.resume(),
+          new Promise((resolve) => setTimeout(resolve, 400)),
+        ]);
+      } catch {
+        // 忽略自動播放政策拒絕，待下一次手勢自動恢復
+      }
     }
     return ctx;
   }
@@ -1052,8 +1271,12 @@ export class MusicPlayer extends EventTarget {
    */
   unlockMediaChannel() {
     try {
-      const p = this.synth.resume?.();
-      if (p && typeof p.catch === "function") p.catch(() => {});
+      if (typeof this.synth.unlockAudio === "function") {
+        this.synth.unlockAudio();
+      } else {
+        const p = this.synth.resume?.();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      }
     } catch {
       // 忽略預解鎖錯誤
     }
@@ -1127,6 +1350,7 @@ export class MusicPlayer extends EventTarget {
     if (!this._notes.length) return;
     if (this._status === "playing") return;
 
+    this.synth.unlockAudio?.();
     this.synth.acquireMediaChannel?.();
     const ctx = await this.synth.resume();
     if (this._songOffsetMs >= this._durationMs) {
@@ -1269,7 +1493,7 @@ export class MusicPlayer extends EventTarget {
   _schedulerTick() {
     if (this._status !== "playing") return;
     const ctx = this.synth.audioContext;
-    if (ctx.state === "suspended") {
+    if (ctx.state && ctx.state !== "running") {
       const p = this.synth.resume?.();
       if (p && typeof p.catch === "function") p.catch(() => {});
     }

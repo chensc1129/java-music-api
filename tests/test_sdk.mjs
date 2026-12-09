@@ -8,7 +8,11 @@ import {
   MemoryCacheStorage,
   MusicApiError,
 } from "../sdk/music-api.js";
-import { MusicPlayer } from "../sdk/piano-player.js";
+import {
+  MusicPlayer,
+  PianoSynthesizer,
+  detectMediaChannelMode,
+} from "../sdk/piano-player.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const DIST_DIR = path.join(REPO_ROOT, "dist");
@@ -286,6 +290,9 @@ test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與�
   assert.ok(html.includes("./manifest.webmanifest"));
   assert.ok(html.includes("apple-touch-icon"));
   assert.ok(html.includes("./sw.js"));
+  assert.ok(fs.existsSync(path.join(DIST_DIR, "keepalive.mp3")));
+  assert.ok(swText.includes("./keepalive.mp3"));
+  assert.ok(html.includes("./keepalive.mp3"));
   assert.ok(html.includes("btnInstall"));
   assert.ok(html.includes("btnCache"));
   assert.ok(html.includes("cacheDialog"));
@@ -591,6 +598,186 @@ test("MusicPlayer 背景鎖屏防中斷：channelheartbeat 驅動排程與 suspe
     player.stop();
   }
 });
+
+test("行動端相容性：iOS AudioSession 先於 AudioContext 建立、interrupted 恢復與 Android media-element 媒體通道", async () => {
+  const timeline = [];
+  const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const origDocDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const origAudioCtxDesc = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
+
+  const mockAudioSession = {
+    _type: "auto",
+    get type() {
+      return this._type;
+    },
+    set type(val) {
+      this._type = val;
+      timeline.push(`audioSession:${val}`);
+    },
+  };
+
+  let createdAudioEl = null;
+  let silentPrimeStarted = 0;
+
+  class MockAudioNode {
+    constructor() {
+      this.gain = { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} };
+      this.frequency = { value: 440, setValueAtTime() {}, exponentialRampToValueAtTime() {} };
+      this.Q = { value: 1, setValueAtTime() {} };
+      this.threshold = { value: 0 };
+      this.knee = { value: 0 };
+      this.ratio = { value: 1 };
+      this.attack = { value: 0 };
+      this.release = { value: 0 };
+      this.playbackRate = { setValueAtTime() {} };
+    }
+    connect() { return this; }
+    disconnect() {}
+    start() { silentPrimeStarted += 1; }
+    stop() {}
+  }
+
+  class MockAudioContext extends EventTarget {
+    constructor() {
+      super();
+      timeline.push("new:AudioContext");
+      this.state = "suspended";
+      this.sampleRate = 48000;
+      this.currentTime = 0;
+      this.destination = new MockAudioNode();
+    }
+    createBiquadFilter() { return new MockAudioNode(); }
+    createDynamicsCompressor() { return new MockAudioNode(); }
+    createGain() { return new MockAudioNode(); }
+    createConvolver() { return new MockAudioNode(); }
+    createPeriodicWave() { return {}; }
+    createBuffer(ch, len, sr) {
+      return {
+        numberOfChannels: ch,
+        length: len,
+        sampleRate: sr,
+        duration: len / sr,
+        getChannelData() { return new Float32Array(len); },
+      };
+    }
+    createBufferSource() { return new MockAudioNode(); }
+    async resume() {
+      timeline.push(`ctx.resume:${this.state}`);
+      this.state = "running";
+    }
+  }
+
+  class MockAudioElement extends EventTarget {
+    constructor() {
+      super();
+      this.attrs = new Map();
+      this.style = {};
+      this.paused = true;
+      this.loop = false;
+      this.muted = false;
+      this.volume = 1;
+      this.parentNode = null;
+      this.playCalls = 0;
+    }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.get(k) ?? null; }
+    async play() {
+      this.playCalls += 1;
+      this.paused = false;
+      timeline.push(`audio.play:${this.getAttribute("src")}`);
+      this.dispatchEvent(new Event("playing"));
+    }
+    pause() {
+      this.paused = true;
+      this.dispatchEvent(new Event("pause"));
+    }
+  }
+
+  const mockBody = {
+    children: [],
+    appendChild(node) {
+      node.parentNode = this;
+      this.children.push(node);
+    },
+  };
+
+  Object.defineProperty(globalThis, "navigator", {
+    value: {
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15",
+      platform: "iPhone",
+      maxTouchPoints: 5,
+      audioSession: mockAudioSession,
+    },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "document", {
+    value: {
+      body: mockBody,
+      hidden: false,
+      createElement(tag) {
+        if (tag === "audio") {
+          createdAudioEl = new MockAudioElement();
+          return createdAudioEl;
+        }
+        return {};
+      },
+      addEventListener() {},
+    },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, "AudioContext", {
+    value: MockAudioContext,
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    // 無論 Android 或 iOS，瀏覽器環境皆統一使用 media-element 模式以確保系統媒體通道生效
+    assert.equal(detectMediaChannelMode(), "media-element");
+
+    const synth = new PianoSynthesizer({
+      autoPreload: false,
+      mediaChannelAudioUrl: "./keepalive.mp3",
+    });
+
+    // 建構時即先設定 audioSession = playback，尚未建立 AudioContext
+    assert.equal(mockAudioSession.type, "playback");
+    assert.equal(timeline[0], "audioSession:playback");
+
+    // 模擬使用者點擊觸發 unlockAudio + acquireMediaChannel
+    const ctx = synth.unlockAudio();
+    assert.ok(timeline.indexOf("audioSession:playback") < timeline.indexOf("new:AudioContext"));
+    assert.ok(silentPrimeStarted >= 1);
+
+    const acquired = synth.acquireMediaChannel();
+    assert.equal(acquired, true);
+    assert.ok(createdAudioEl);
+    assert.equal(createdAudioEl.getAttribute("src"), "./keepalive.mp3");
+    assert.equal(createdAudioEl.loop, true);
+    assert.equal(createdAudioEl.muted, false);
+    assert.notEqual(createdAudioEl.style.display, "none");
+    assert.equal(createdAudioEl.parentNode, mockBody);
+
+    // 驗證 iOS 專屬 interrupted 狀態能被 resume() 正確喚醒
+    ctx.state = "interrupted";
+    await synth.resume();
+    assert.equal(ctx.state, "running");
+
+    // 停止後 iOS 仍維持 playback session（避免手動點琴鍵或重播被靜音開關靜音）
+    synth.releaseMediaChannel({ resetSession: true });
+    assert.equal(mockAudioSession.type, "playback");
+  } finally {
+    if (origNavDesc) Object.defineProperty(globalThis, "navigator", origNavDesc);
+    else delete globalThis.navigator;
+    if (origDocDesc) Object.defineProperty(globalThis, "document", origDocDesc);
+    else delete globalThis.document;
+    if (origAudioCtxDesc) Object.defineProperty(globalThis, "AudioContext", origAudioCtxDesc);
+    else delete globalThis.AudioContext;
+  }
+});
+
 
 
 
