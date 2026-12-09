@@ -297,6 +297,12 @@ test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與�
   assert.ok(html.includes("btnCache"));
   assert.ok(html.includes("cacheDialog"));
   assert.ok(html.includes("offlineBadge"));
+  assert.ok(html.includes("scrollbar-width: none"));
+  assert.ok(html.includes("::-webkit-scrollbar"));
+  assert.ok(html.includes("tabModeArtist"));
+  assert.ok(html.includes("artistGrid"));
+  assert.ok(html.includes("artistBar"));
+  assert.ok(html.includes("laneX"));
   assert.ok(!html.includes("../sdk/"));
 });
 

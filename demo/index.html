@@ -97,7 +97,38 @@
       flex-direction: column;
       gap: 0.65rem;
       max-height: 760px;
+      min-height: 0;
     }
+    .browse-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.3rem;
+      padding: 0.25rem;
+      background: #0d1424;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .browse-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.42rem 0.5rem;
+      border-radius: 7px;
+      transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    }
+    .browse-tab:hover:not(.active) {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.04);
+      border-color: transparent;
+    }
+    .browse-tab.active {
+      background: rgba(91, 140, 255, 0.18);
+      border-color: rgba(91, 140, 255, 0.45);
+      color: var(--text);
+    }
+
     input, select, button {
       font: inherit;
       color: var(--text);
@@ -126,29 +157,143 @@
       font-weight: 600;
     }
 
-    .song-list {
+    .song-list,
+    .artist-grid {
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .song-list::-webkit-scrollbar,
+    .artist-grid::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+
+    .song-list {
       flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       gap: 0.35rem;
-      padding-right: 0.2rem;
+      padding: 0.1rem 0 0.35rem;
     }
     .song-item {
       text-align: left;
       width: 100%;
-      padding: 0.55rem 0.7rem;
-      background: rgba(255, 255, 255, 0.02);
-      border: 1px solid transparent;
-      border-radius: 9px;
+      padding: 0.58rem 0.75rem;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      border-radius: 10px;
       display: flex;
       flex-direction: column;
-      gap: 0.2rem;
+      gap: 0.22rem;
     }
     .song-item:hover { background: rgba(91, 140, 255, 0.1); border-color: rgba(91, 140, 255, 0.35); }
     .song-item.active { background: rgba(91, 140, 255, 0.18); border-color: var(--accent); }
-    .song-title { font-weight: 600; font-size: 0.94rem; }
+    .song-title { font-weight: 600; font-size: 0.93rem; line-height: 1.3; }
     .song-meta { font-size: 0.76rem; color: var(--muted); }
+
+    .artist-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      padding: 0.45rem 0.55rem;
+      background: rgba(91, 140, 255, 0.09);
+      border: 1px solid rgba(91, 140, 255, 0.28);
+      border-radius: 10px;
+    }
+    .artist-bar[hidden],
+    .artist-grid[hidden],
+    .song-list[hidden] {
+      display: none;
+    }
+    .artist-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-width: 0;
+    }
+    .artist-back-btn {
+      padding: 0.3rem 0.55rem;
+      font-size: 0.78rem;
+      white-space: nowrap;
+    }
+    .artist-active-name {
+      font-weight: 700;
+      font-size: 0.88rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .artist-play-btn {
+      padding: 0.3rem 0.6rem;
+      font-size: 0.76rem;
+      white-space: nowrap;
+    }
+
+    .artist-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      gap: 0.48rem;
+      padding: 0.1rem 0 0.35rem;
+    }
+    .artist-card {
+      text-align: left;
+      padding: 0.62rem 0.65rem;
+      background: rgba(255, 255, 255, 0.028);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      min-width: 0;
+    }
+    .artist-card:hover {
+      background: rgba(91, 140, 255, 0.12);
+      border-color: rgba(91, 140, 255, 0.42);
+    }
+    .artist-card.active {
+      background: rgba(56, 217, 169, 0.14);
+      border-color: rgba(56, 217, 169, 0.5);
+    }
+    .artist-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.84rem;
+      letter-spacing: 0.02em;
+      color: #f4f7ff;
+    }
+    .artist-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.14rem;
+      min-width: 0;
+    }
+    .artist-name {
+      font-weight: 600;
+      font-size: 0.86rem;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .artist-count {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
 
     .stage {
       display: flex;
@@ -346,12 +491,24 @@
       </div>
     </header>
 
-    <aside class="card sidebar">
-      <input id="search" type="search" placeholder="搜尋歌名、分類或編曲者..." />
-      <select id="category">
+    <aside class="card sidebar" aria-label="曲庫選擇">
+      <div class="browse-tabs" role="tablist" aria-label="選歌模式">
+        <button id="tabModeCategory" class="browse-tab active" type="button" role="tab" aria-selected="true">📂 分類選歌</button>
+        <button id="tabModeArtist" class="browse-tab" type="button" role="tab" aria-selected="false">🎤 歌手模式</button>
+      </div>
+      <input id="search" type="search" placeholder="搜尋歌名、歌手、分類或編曲者..." />
+      <select id="category" aria-label="選擇曲目分類">
         <option value="">全部分類</option>
       </select>
+      <div id="artistBar" class="artist-bar" hidden>
+        <div class="artist-bar-left">
+          <button id="btnArtistBack" class="artist-back-btn" type="button">← 歌手</button>
+          <span id="artistActiveName" class="artist-active-name"></span>
+        </div>
+        <button id="btnArtistPlay" class="primary artist-play-btn" type="button">▶ 播放</button>
+      </div>
       <div id="songCount" class="song-meta">載入中...</div>
+      <div id="artistGrid" class="artist-grid" hidden></div>
       <div id="songList" class="song-list"></div>
     </aside>
 
@@ -536,9 +693,16 @@
       installedBadge: document.getElementById("installedBadge"),
       installDialog: document.getElementById("installDialog"),
       btnCloseInstall: document.getElementById("btnCloseInstall"),
+      tabModeCategory: document.getElementById("tabModeCategory"),
+      tabModeArtist: document.getElementById("tabModeArtist"),
       search: document.getElementById("search"),
       category: document.getElementById("category"),
+      artistBar: document.getElementById("artistBar"),
+      btnArtistBack: document.getElementById("btnArtistBack"),
+      artistActiveName: document.getElementById("artistActiveName"),
+      btnArtistPlay: document.getElementById("btnArtistPlay"),
       songCount: document.getElementById("songCount"),
+      artistGrid: document.getElementById("artistGrid"),
       songList: document.getElementById("songList"),
       nowTitle: document.getElementById("nowTitle"),
       nowSub: document.getElementById("nowSub"),
@@ -574,7 +738,9 @@
     const BLACK_OFFSETS = new Set([1, 3, 6, 8, 10]);
     const isBlack = (midi) => BLACK_OFFSETS.has(midi % 12);
 
-    // 建立 88 鍵位置對照表 (MIDI 21..108)
+    // 建立 88 鍵真實鋼琴幾何對照表 (MIDI 21..108)
+    // 每個白鍵與黑鍵皆擁有 100% 互不重疊的獨立音軌（C..E 5音平分 3 白鍵寬、F..B 7音平分 4 白鍵寬），
+    // 徹底消除半音（黑鍵）與相鄰全音（白鍵）同時出現時音符條重疊卡在一起的問題。
     const whiteKeys = [];
     for (let m = 21; m <= 108; m++) {
       if (!isBlack(m)) whiteKeys.push(m);
@@ -583,14 +749,63 @@
     function computeKeyGeom(width) {
       keyGeom.clear();
       const whiteW = width / whiteKeys.length;
-      const blackW = whiteW * 0.62;
       let wIdx = 0;
+
       for (let m = 21; m <= 108; m++) {
-        if (!isBlack(m)) {
-          keyGeom.set(m, { x: wIdx * whiteW, w: whiteW, black: false });
+        const black = isBlack(m);
+        let laneX;
+        let laneW;
+
+        if (m === 21) {
+          // A0
+          laneX = 0;
+          laneW = 0.7 * whiteW;
+        } else if (m === 22) {
+          // A#0（居中跨在 A0 / B0 接縫上）
+          laneX = 0.7 * whiteW;
+          laneW = 0.6 * whiteW;
+        } else if (m === 23) {
+          // B0
+          laneX = 1.3 * whiteW;
+          laneW = 0.7 * whiteW;
+        } else if (m === 108) {
+          // C8（最右側單獨白鍵）
+          laneX = 51.2 * whiteW;
+          laneW = 0.6 * whiteW;
+        } else {
+          const oct = Math.floor(m / 12) - 1; // C1=24 -> oct=1
+          const semi = m % 12;
+          const octStartWhite = 2 + (oct - 1) * 7;
+          if (semi <= 4) {
+            // C, C#, D, D#, E（3 白鍵平分 5 個獨立音軌）
+            const slotW = (3 / 5) * whiteW;
+            laneX = octStartWhite * whiteW + semi * slotW;
+            laneW = slotW;
+          } else {
+            // F, F#, G, G#, A, A#, B（4 白鍵平分 7 個獨立音軌）
+            const slotW = (4 / 7) * whiteW;
+            laneX = (octStartWhite + 3) * whiteW + (semi - 5) * slotW;
+            laneW = slotW;
+          }
+        }
+
+        if (!black) {
+          keyGeom.set(m, {
+            x: wIdx * whiteW,
+            w: whiteW,
+            laneX,
+            laneW,
+            black: false,
+          });
           wIdx += 1;
         } else {
-          keyGeom.set(m, { x: wIdx * whiteW - blackW / 2, w: blackW, black: true });
+          keyGeom.set(m, {
+            x: laneX,
+            w: laneW,
+            laneX,
+            laneW,
+            black: true,
+          });
         }
       }
     }
@@ -630,9 +845,9 @@
       ctx.fillStyle = "#070b13";
       ctx.fillRect(0, 0, w, h);
 
-      // 垂直八度格線
-      ctx.strokeStyle = "rgba(255,255,255,0.05)";
-      ctx.lineWidth = 1;
+      // 垂直八度格線（對齊每個 C 鍵左緣）
+      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      ctx.lineWidth = Math.max(1, dpr * 0.75);
       for (let m = 24; m <= 108; m += 12) {
         const g = keyGeom.get(m);
         if (g) {
@@ -649,7 +864,12 @@
       const transpose = state.transpose;
       const activeMidi = new Set(manualKeys);
 
-      // 繪製掉落音符塊
+      // 繪製掉落音符塊（裁切於鍵盤上緣，白鍵與黑鍵各自使用獨立不重疊音軌，並留出上下間距與外框）
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, rollHeight);
+      ctx.clip();
+
       for (let i = 0; i < notes.length; i++) {
         const n = notes[i];
         const endMs = n.startTimeMs + n.durationMs;
@@ -662,24 +882,42 @@
 
         const yBottom = rollHeight - (n.startTimeMs - nowMs) * pxPerMs;
         const yTop = rollHeight - (endMs - nowMs) * pxPerMs;
-        const barH = Math.max(4 * dpr, yBottom - yTop);
-        const y = Math.min(rollHeight, yBottom) - Math.max(0, Math.min(barH, yBottom));
+        const rawH = Math.max(4 * dpr, yBottom - yTop);
+        // 連續同音符保留細微垂直間隙，避免首尾相連黏成一條
+        const vGap = Math.min(2 * dpr, rawH * 0.25);
+        const drawTop = yTop + vGap * 0.5;
+        const drawH = Math.max(3.5 * dpr, rawH - vGap);
 
         const isActive = n.startTimeMs <= nowMs && endMs >= nowMs && state.status === "playing";
         if (isActive) activeMidi.add(midi);
 
+        const padX = Math.max(0.8 * dpr, g.laneW * 0.085);
+        const drawX = g.laneX + padX;
+        const drawW = Math.max(2 * dpr, g.laneW - padX * 2);
+        const radius = Math.min(3 * dpr, drawW * 0.4, drawH * 0.45);
+
         const hue = g.black ? 168 : 216;
-        const light = isActive ? 68 : 48 + (n.velocity / 127) * 16;
-        ctx.fillStyle = `hsl(${hue}, 88%, ${light}%)`;
-        const pad = Math.max(1, g.w * 0.08);
+        const sat = g.black ? 82 : 88;
+        const light = isActive ? 68 : 48 + (n.velocity / 127) * 15;
+        ctx.fillStyle = `hsl(${hue}, ${sat}%, ${light}%)`;
+
         ctx.beginPath();
         if (typeof ctx.roundRect === "function") {
-          ctx.roundRect(g.x + pad, yTop, Math.max(2, g.w - pad * 2), barH, 3 * dpr);
+          ctx.roundRect(drawX, drawTop, drawW, drawH, radius);
         } else {
-          ctx.rect(g.x + pad, yTop, Math.max(2, g.w - pad * 2), barH);
+          ctx.rect(drawX, drawTop, drawW, drawH);
         }
         ctx.fill();
+
+        ctx.strokeStyle = isActive ? "rgba(255, 255, 255, 0.55)" : "rgba(6, 10, 18, 0.82)";
+        ctx.lineWidth = Math.max(1, dpr * 0.8);
+        ctx.stroke();
       }
+      ctx.restore();
+
+      // 鍵盤上緣分隔線
+      ctx.fillStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.fillRect(0, rollHeight - Math.max(1, dpr * 0.75), w, Math.max(1, dpr * 0.75));
 
       // 繪製白鍵
       for (let m = 21; m <= 108; m++) {
@@ -689,9 +927,10 @@
         ctx.fillStyle = active ? "#72a0ff" : "#eef2ff";
         ctx.fillRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
         ctx.strokeStyle = "#1b243b";
+        ctx.lineWidth = Math.max(1, dpr * 0.7);
         ctx.strokeRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
       }
-      // 繪製黑鍵
+      // 繪製黑鍵（與黑鍵掉落音軌 1:1 精準對齊）
       const blackH = kbHeight * 0.62;
       for (let m = 21; m <= 108; m++) {
         const g = keyGeom.get(m);
@@ -700,6 +939,7 @@
         ctx.fillStyle = active ? "#38d9a9" : "#111827";
         ctx.fillRect(g.x, rollHeight, g.w, blackH);
         ctx.strokeStyle = "#060911";
+        ctx.lineWidth = Math.max(1, dpr * 0.75);
         ctx.strokeRect(g.x, rollHeight, g.w, blackH);
       }
 
@@ -717,12 +957,13 @@
       const dpr = window.devicePixelRatio || 1;
       const x = (ev.clientX - rect.left) * dpr;
       const y = (ev.clientY - rect.top) * dpr;
-      const kbY = el.roll.height * 0.77;
+      const kbHeight = Math.round(el.roll.height * 0.23);
+      const kbY = el.roll.height - kbHeight;
       if (y < kbY) return;
 
       let hitMidi = null;
       // 先檢查黑鍵（在上層）
-      if (y <= kbY + el.roll.height * 0.23 * 0.62) {
+      if (y <= kbY + kbHeight * 0.62) {
         for (let m = 21; m <= 108; m++) {
           const g = keyGeom.get(m);
           if (g?.black && x >= g.x && x <= g.x + g.w) { hitMidi = m; break; }
@@ -908,7 +1149,7 @@
       }
 
       if (!document.hidden) {
-        renderSongList().catch(() => {});
+        syncActiveSongHighlight();
       }
     }
 
@@ -924,18 +1165,128 @@
       if (autoPlay) player.play();
     }
 
-    let cachedSongs = [];
-    async function renderSongList() {
-      const items = await api.searchSongs(el.search.value, {
-        category: el.category.value || undefined,
-      });
-      cachedSongs = items;
-      el.songCount.textContent = `顯示 ${items.length} 首曲目`;
-      el.songList.innerHTML = "";
+    // 歌手選擇模式：自動辨識曲庫中的歌手分類與「歌手_歌名」曲目（新增曲庫時自動生效）
+    const GENRE_CATEGORIES = new Set([
+      "現代流行",
+      "現代抒情",
+      "動漫 OST",
+      "古典經典",
+      "爵士與散拍",
+      "遊戲 OST",
+      "推薦歌單",
+      "某人的珍藏",
+      "日文快速",
+      "電音流行",
+      "meme",
+      "With AI",
+      "Undertale",
+      "KPop Demon Hunters",
+    ]);
+    const SUFFIX_ARTIST_TITLES = new Map([
+      ["Blinding Lights_The Weeknd", "The Weeknd"],
+    ]);
+    const OTHER_ARTIST_LABEL = "其他 / 合輯";
+    const AVATAR_HUES = [212, 174, 196, 36, 152, 24, 224, 184];
 
+    function extractSongArtists(song) {
+      const artists = [];
+      for (const cat of song.categories ?? []) {
+        if (!GENRE_CATEGORIES.has(cat)) artists.push(cat);
+      }
+      if (artists.length > 0) return artists;
+
+      if (SUFFIX_ARTIST_TITLES.has(song.title)) {
+        return [SUFFIX_ARTIST_TITLES.get(song.title)];
+      }
+      const under = song.title.split("_");
+      if (under.length === 2) {
+        const candidate = under[0].trim();
+        if (candidate.length >= 2 && candidate.length <= 28 && !/theme song/i.test(candidate)) {
+          return [candidate];
+        }
+      }
+      const dash = song.title.split(" - ");
+      if (dash.length === 2) {
+        const candidate = dash[0].trim();
+        if (candidate.length >= 2 && candidate.length <= 28) {
+          return [candidate];
+        }
+      }
+      return [];
+    }
+
+    function artistAvatarStyle(name) {
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) {
+        hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+      }
+      const hue = AVATAR_HUES[Math.abs(hash) % AVATAR_HUES.length];
+      return `linear-gradient(135deg, hsl(${hue}, 58%, 40%), hsl(${hue}, 52%, 28%))`;
+    }
+
+    function artistMonogram(name) {
+      if (name === OTHER_ARTIST_LABEL) return "♪";
+      const trimmed = name.trim();
+      if (/^[\x00-\x7F]+$/.test(trimmed)) {
+        const parts = trimmed.split(/\s+/).filter(Boolean);
+        return parts.length >= 2
+          ? (parts[0][0] + parts[1][0]).toUpperCase()
+          : trimmed.slice(0, 2).toUpperCase();
+      }
+      return trimmed.slice(0, 1);
+    }
+
+    let allIndexSongs = [];
+    let artistDirectory = []; // [{ name, songs, isOther }]
+    let browseMode = localStorage.getItem("java_music_demo:browseMode") === "artist" ? "artist" : "category";
+    let selectedArtist = null;
+    let cachedSongs = [];
+
+    async function rebuildArtistDirectory() {
+      const index = await api.getIndex();
+      allIndexSongs = index.songs ?? [];
+      const artistMap = new Map();
+      const otherSongs = [];
+
+      for (const song of allIndexSongs) {
+        const artists = extractSongArtists(song);
+        if (artists.length === 0) {
+          otherSongs.push(song);
+          continue;
+        }
+        for (const artistName of artists) {
+          if (!artistMap.has(artistName)) artistMap.set(artistName, []);
+          artistMap.get(artistName).push(song);
+        }
+      }
+
+      artistDirectory = [...artistMap.entries()]
+        .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "zh-Hant"))
+        .map(([name, songs]) => ({ name, songs, isOther: false }));
+
+      if (otherSongs.length > 0) {
+        artistDirectory.push({ name: OTHER_ARTIST_LABEL, songs: otherSongs, isOther: true });
+      }
+      if (selectedArtist && !artistDirectory.some((a) => a.name === selectedArtist)) {
+        selectedArtist = null;
+      }
+    }
+
+    function matchesSongQuery(song, q) {
+      if (!q) return true;
+      const needle = q.toLowerCase();
+      if (song.title.toLowerCase().includes(needle)) return true;
+      if ((song.categories ?? []).some((c) => c.toLowerCase().includes(needle))) return true;
+      if ((song.versions ?? []).some((v) => v.name.toLowerCase().includes(needle))) return true;
+      return false;
+    }
+
+    function renderSongItems(items) {
+      el.songList.innerHTML = "";
       for (const s of items) {
         const btn = document.createElement("button");
         btn.className = "song-item" + (s.id === selectedSongId ? " active" : "");
+        btn.dataset.songId = s.id;
         btn.type = "button";
         const t = document.createElement("span");
         t.className = "song-title";
@@ -953,10 +1304,155 @@
           btn.scrollIntoView({ block: "nearest" });
         }
       }
+    }
+
+    function syncActiveSongHighlight() {
+      const nodes = el.songList.querySelectorAll(".song-item");
+      for (const node of nodes) {
+        const isCurrent = node.dataset.songId === selectedSongId;
+        node.classList.toggle("active", isCurrent);
+        if (isCurrent) {
+          node.scrollIntoView({ block: "nearest" });
+        }
+      }
+    }
+
+    function syncBrowseTabs() {
+      const isArtist = browseMode === "artist";
+      el.tabModeCategory.classList.toggle("active", !isArtist);
+      el.tabModeCategory.setAttribute("aria-selected", String(!isArtist));
+      el.tabModeArtist.classList.toggle("active", isArtist);
+      el.tabModeArtist.setAttribute("aria-selected", String(isArtist));
+      el.category.hidden = isArtist;
+      el.search.placeholder = isArtist
+        ? selectedArtist
+          ? `在 ${selectedArtist} 中搜尋歌名或編曲者...`
+          : "搜尋歌手或歌名..."
+        : "搜尋歌名、歌手、分類或編曲者...";
+    }
+
+    async function renderSongList() {
+      syncBrowseTabs();
+      const q = el.search.value.trim();
+
+      if (browseMode === "artist") {
+        if (!artistDirectory.length) {
+          await rebuildArtistDirectory();
+        }
+
+        if (!selectedArtist) {
+          el.artistBar.hidden = true;
+          el.artistGrid.hidden = false;
+          el.songList.hidden = true;
+          el.artistGrid.innerHTML = "";
+
+          const qLower = q.toLowerCase();
+          const matchedArtists = [];
+          const matchingPoolSongs = [];
+
+          for (const entry of artistDirectory) {
+            const nameHit = !qLower || entry.name.toLowerCase().includes(qLower);
+            const matchedSongs = qLower
+              ? entry.songs.filter((s) => nameHit || matchesSongQuery(s, qLower))
+              : entry.songs;
+            if (!nameHit && matchedSongs.length === 0) continue;
+            matchedArtists.push({ entry, matchedSongs, nameHit });
+            matchingPoolSongs.push(...matchedSongs);
+          }
+
+          cachedSongs = matchingPoolSongs.length > 0 ? matchingPoolSongs : allIndexSongs;
+          const namedCount = matchedArtists.filter((x) => !x.entry.isOther).length;
+          el.songCount.textContent = q
+            ? `符合 ${matchedArtists.length} 組歌手（${matchingPoolSongs.length} 首）`
+            : `共 ${namedCount} 位歌手 · 點擊選擇曲目`;
+
+          for (const { entry, matchedSongs } of matchedArtists) {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "artist-card";
+            const avatar = document.createElement("span");
+            avatar.className = "artist-avatar";
+            avatar.style.background = artistAvatarStyle(entry.name);
+            avatar.textContent = artistMonogram(entry.name);
+
+            const info = document.createElement("span");
+            info.className = "artist-info";
+            const nameEl = document.createElement("span");
+            nameEl.className = "artist-name";
+            nameEl.textContent = entry.name;
+            const countEl = document.createElement("span");
+            countEl.className = "artist-count";
+            countEl.textContent =
+              q && matchedSongs.length !== entry.songs.length
+                ? `符合 ${matchedSongs.length} / ${entry.songs.length} 首`
+                : `${entry.songs.length} 首`;
+
+            info.append(nameEl, countEl);
+            card.append(avatar, info);
+            card.addEventListener("click", () => {
+              selectedArtist = entry.name;
+              el.search.value = "";
+              renderSongList();
+            });
+            el.artistGrid.appendChild(card);
+          }
+          syncButtons();
+          return;
+        }
+
+        // 已選定歌手：顯示該歌手曲目清單，連播／隨機將鎖定此歌手曲庫
+        const entry = artistDirectory.find((a) => a.name === selectedArtist);
+        const items = (entry?.songs ?? []).filter((s) => matchesSongQuery(s, q));
+        cachedSongs = items;
+
+        el.artistBar.hidden = false;
+        el.artistActiveName.textContent = `${selectedArtist} (${items.length} 首)`;
+        el.artistGrid.hidden = true;
+        el.songList.hidden = false;
+        el.songCount.textContent = `歌手模式 · 顯示 ${items.length} 首曲目`;
+        renderSongItems(items);
+        syncButtons();
+        return;
+      }
+
+      // 分類選歌模式
+      el.artistBar.hidden = true;
+      el.artistGrid.hidden = true;
+      el.songList.hidden = false;
+
+      const items = await api.searchSongs(q, {
+        category: el.category.value || undefined,
+      });
+      cachedSongs = items;
+      el.songCount.textContent = `顯示 ${items.length} 首曲目`;
+      renderSongItems(items);
       syncButtons();
     }
 
     // 綁定控制元件（播歌前先於手勢內同步解鎖系統媒體通道）
+    el.tabModeCategory.addEventListener("click", () => {
+      browseMode = "category";
+      localStorage.setItem("java_music_demo:browseMode", browseMode);
+      renderSongList();
+    });
+    el.tabModeArtist.addEventListener("click", () => {
+      browseMode = "artist";
+      localStorage.setItem("java_music_demo:browseMode", browseMode);
+      renderSongList();
+    });
+    el.btnArtistBack.addEventListener("click", () => {
+      selectedArtist = null;
+      el.search.value = "";
+      renderSongList();
+    });
+    el.btnArtistPlay.addEventListener("click", () => {
+      if (!cachedSongs.length) return;
+      player.unlockMediaChannel();
+      const target = shuffleEnabled
+        ? cachedSongs[Math.floor(Math.random() * cachedSongs.length)]
+        : cachedSongs[0];
+      if (target) selectSong(target.id, true);
+    });
     el.search.addEventListener("input", renderSongList);
     el.category.addEventListener("change", renderSongList);
     el.versionSelect.addEventListener("change", () => {
@@ -1160,6 +1656,7 @@
         const res = await api.checkForUpdates();
         if (res.updated) {
           el.cacheProgressText.textContent = "發現新版本曲庫！正在重新同步目錄...";
+          await rebuildArtistDirectory();
           await renderSongList();
           if ("caches" in window) {
             const dataCache = await caches.open(DATA_CACHE_NAME);
@@ -1271,9 +1768,11 @@
         el.category.appendChild(opt);
       }
 
+      await rebuildArtistDirectory();
       await renderSongList();
       // 預設載入第一首（不自動播，等待使用者點擊播放以通過瀏覽器音訊政策）
-      const defaultHit = cachedSongs.find((s) => s.title === "晴天") ?? cachedSongs[0];
+      const pool = allIndexSongs.length ? allIndexSongs : cachedSongs;
+      const defaultHit = pool.find((s) => s.title === "晴天") ?? pool[0];
       if (defaultHit) await selectSong(defaultHit.id, false);
     } catch (err) {
       el.status.textContent = `載入曲庫失敗：${err.message}`;
