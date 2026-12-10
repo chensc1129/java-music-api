@@ -12,27 +12,314 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Music 鋼琴" />
+  <script>
+    (() => {
+      const metaColors = {
+        obsidian: "#0a0b0f",
+        ivory: "#f3ede2",
+        nordic: "#071019",
+        sakura: "#120d11",
+        emerald: "#07100c",
+      };
+      try {
+        const saved = localStorage.getItem("java_music_demo:theme");
+        const theme = saved && metaColors[saved] ? saved : "obsidian";
+        document.documentElement.dataset.theme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", metaColors[theme]);
+      } catch {}
+    })();
+  </script>
   <style>
     :root {
+      /* 預設：黑曜石 (Warm Obsidian & Champagne Gold) */
       --bg: #0a0b0f;
       --surface: #12141c;
       --surface-2: #181b25;
       --surface-3: #202432;
+      --bg-glow-1: rgba(224, 185, 115, 0.11);
+      --bg-glow-2: rgba(94, 158, 255, 0.06);
       --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.14);
+      --border-strong: rgba(255, 255, 255, 0.15);
       --text: #f3f1ec;
       --muted: #8f96a8;
       --gold: #e0b973;
       --gold-deep: #c49547;
       --gold-soft: rgba(224, 185, 115, 0.14);
+      --gold-border: rgba(224, 185, 115, 0.42);
+      --gold-focus: rgba(224, 185, 115, 0.55);
+      --gold-focus-ring: rgba(224, 185, 115, 0.14);
+      --gold-text-hi: #f9e6be;
+      --btn-primary-bg: linear-gradient(135deg, #e7c482 0%, #c89849 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #efd093 0%, #d4a455 100%);
+      --btn-primary-border: rgba(255, 236, 198, 0.35);
+      --btn-primary-border-hover: rgba(255, 240, 208, 0.52);
+      --btn-primary-text: #14110b;
+      --btn-primary-shadow: rgba(200, 152, 73, 0.28);
+      --btn-primary-shadow-hover: rgba(200, 152, 73, 0.4);
       --sky: #5e9eff;
       --jade: #38d9a9;
       --jade-soft: rgba(56, 217, 169, 0.13);
+      --jade-border: rgba(56, 217, 169, 0.4);
+      --warn-text: #ffd43b;
+      --warn-border: rgba(255, 212, 59, 0.42);
+      --warn-bg: rgba(255, 212, 59, 0.12);
       --danger: #ff6b6b;
+      --danger-text: #ff9c9c;
+      --danger-border: rgba(255, 107, 107, 0.35);
+      --danger-bg: rgba(255, 107, 107, 0.14);
+      --card-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0.008) 100%);
+      --card-shadow: 0 20px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --brand-bg: linear-gradient(145deg, #212432, #12141c);
+      --brand-border: rgba(224, 185, 115, 0.34);
+      --brand-key-line: rgba(243, 241, 236, 0.28);
+      --brand-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --popover-bg: #171a24;
+      --popover-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      --popover-hover: rgba(255, 255, 255, 0.06);
+      --badge-bg: rgba(255, 255, 255, 0.035);
+      --tabs-bg: #0b0d13;
+      --tab-hover: rgba(255, 255, 255, 0.04);
+      --input-bg: #0e1017;
+      --item-bg: rgba(255, 255, 255, 0.02);
+      --item-border: rgba(255, 255, 255, 0.035);
+      --item-hover-bg: rgba(255, 255, 255, 0.05);
+      --item-hover-border: rgba(224, 185, 115, 0.28);
+      --item-active-bg: linear-gradient(90deg, rgba(224, 185, 115, 0.16) 0%, rgba(224, 185, 115, 0.05) 100%);
+      --artist-back-bg: rgba(10, 11, 15, 0.55);
+      --artist-card-bg: rgba(255, 255, 255, 0.025);
+      --artist-card-border: rgba(255, 255, 255, 0.06);
+      --artist-card-hover: rgba(224, 185, 115, 0.09);
+      --canvas-bg: #07090e;
+      --canvas-border: rgba(255, 255, 255, 0.09);
+      --canvas-shadow: inset 0 2px 16px rgba(0, 0, 0, 0.65), 0 12px 30px rgba(0, 0, 0, 0.38);
+      --hint-bg: rgba(10, 11, 15, 0.72);
+      --hint-text: rgba(243, 241, 236, 0.68);
+      --hint-border: rgba(255, 255, 255, 0.09);
+      --track-empty: rgba(255, 255, 255, 0.11);
+      --thumb-bg: #faf6ee;
+      --thumb-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      --mixer-bg: rgba(10, 11, 15, 0.48);
+      --slider-box-bg: rgba(255, 255, 255, 0.022);
+      --slider-box-border: rgba(255, 255, 255, 0.055);
+      --dialog-bg: #141722;
+      --dialog-backdrop: rgba(5, 6, 10, 0.78);
+      --dialog-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+      --dialog-list-text: #d5d9e4;
       --radius-lg: 18px;
       --radius-md: 12px;
       --radius-sm: 9px;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Noto Sans TC", Roboto, sans-serif;
+    }
+
+    /* 象牙琴房 (Daylight Conservatory Ivory — 明亮日間風格) */
+    html[data-theme="ivory"] {
+      color-scheme: light;
+      --bg: #f3ede2;
+      --surface: #fbf8f2;
+      --surface-2: #efe7d9;
+      --surface-3: #e5dac7;
+      --bg-glow-1: rgba(196, 140, 62, 0.14);
+      --bg-glow-2: rgba(52, 132, 168, 0.08);
+      --border: rgba(54, 38, 22, 0.11);
+      --border-strong: rgba(54, 38, 22, 0.21);
+      --text: #221c15;
+      --muted: #6e6255;
+      --gold: #a96a1c;
+      --gold-deep: #8b5412;
+      --gold-soft: rgba(169, 106, 28, 0.12);
+      --gold-border: rgba(169, 106, 28, 0.38);
+      --gold-focus: rgba(169, 106, 28, 0.58);
+      --gold-focus-ring: rgba(169, 106, 28, 0.16);
+      --gold-text-hi: #6d4109;
+      --btn-primary-bg: linear-gradient(135deg, #c28333 0%, #9b6018 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #cf8e3b 0%, #aa6b1d 100%);
+      --btn-primary-border: rgba(122, 72, 14, 0.35);
+      --btn-primary-border-hover: rgba(122, 72, 14, 0.55);
+      --btn-primary-text: #fffcf7;
+      --btn-primary-shadow: rgba(155, 96, 24, 0.24);
+      --btn-primary-shadow-hover: rgba(155, 96, 24, 0.34);
+      --sky: #2f6db8;
+      --jade: #157f63;
+      --jade-soft: rgba(21, 127, 99, 0.12);
+      --jade-border: rgba(21, 127, 99, 0.36);
+      --warn-text: #945d00;
+      --warn-border: rgba(173, 114, 0, 0.38);
+      --warn-bg: rgba(214, 152, 24, 0.15);
+      --danger: #c73c3c;
+      --danger-text: #b32e2e;
+      --danger-border: rgba(199, 60, 60, 0.32);
+      --danger-bg: rgba(199, 60, 60, 0.1);
+      --card-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 252, 245, 0.25) 100%);
+      --card-shadow: 0 14px 34px rgba(68, 49, 25, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --brand-bg: linear-gradient(145deg, #fffdf9, #ece2d1);
+      --brand-border: rgba(169, 106, 28, 0.34);
+      --brand-key-line: rgba(54, 38, 22, 0.22);
+      --brand-shadow: 0 6px 16px rgba(68, 49, 25, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --popover-bg: #fffdf9;
+      --popover-shadow: 0 16px 36px rgba(54, 38, 22, 0.16);
+      --popover-hover: rgba(169, 106, 28, 0.08);
+      --badge-bg: rgba(54, 38, 22, 0.04);
+      --tabs-bg: #ebe2d2;
+      --tab-hover: rgba(54, 38, 22, 0.05);
+      --input-bg: #ffffff;
+      --item-bg: rgba(255, 255, 255, 0.56);
+      --item-border: rgba(54, 38, 22, 0.07);
+      --item-hover-bg: #ffffff;
+      --item-hover-border: rgba(169, 106, 28, 0.34);
+      --item-active-bg: linear-gradient(90deg, rgba(169, 106, 28, 0.15) 0%, rgba(169, 106, 28, 0.04) 100%);
+      --artist-back-bg: rgba(255, 255, 255, 0.85);
+      --artist-card-bg: rgba(255, 255, 255, 0.62);
+      --artist-card-border: rgba(54, 38, 22, 0.09);
+      --artist-card-hover: rgba(169, 106, 28, 0.1);
+      --canvas-bg: #e5dccb;
+      --canvas-border: rgba(54, 38, 22, 0.18);
+      --canvas-shadow: inset 0 2px 12px rgba(68, 49, 25, 0.14), 0 10px 24px rgba(68, 49, 25, 0.1);
+      --hint-bg: rgba(251, 248, 242, 0.86);
+      --hint-text: rgba(44, 33, 22, 0.8);
+      --hint-border: rgba(54, 38, 22, 0.15);
+      --track-empty: rgba(54, 38, 22, 0.14);
+      --thumb-bg: #fffdf9;
+      --thumb-shadow: 0 2px 6px rgba(54, 38, 22, 0.25);
+      --mixer-bg: rgba(235, 226, 210, 0.65);
+      --slider-box-bg: rgba(255, 253, 249, 0.86);
+      --slider-box-border: rgba(54, 38, 22, 0.09);
+      --dialog-bg: #fbf8f2;
+      --dialog-backdrop: rgba(34, 26, 18, 0.45);
+      --dialog-shadow: 0 24px 56px rgba(48, 34, 18, 0.22);
+      --dialog-list-text: #463a2e;
+    }
+
+    /* 北歐冰藍 (Nordic Fjord & Aurora) */
+    html[data-theme="nordic"] {
+      color-scheme: dark;
+      --bg: #071019;
+      --surface: #0d1927;
+      --surface-2: #132336;
+      --surface-3: #1b3049;
+      --bg-glow-1: rgba(86, 196, 255, 0.12);
+      --bg-glow-2: rgba(60, 229, 194, 0.07);
+      --border: rgba(164, 216, 255, 0.1);
+      --border-strong: rgba(164, 216, 255, 0.19);
+      --text: #eef6ff;
+      --muted: #8aa5c1;
+      --gold: #5cc8ff;
+      --gold-deep: #2a9de0;
+      --gold-soft: rgba(92, 200, 255, 0.14);
+      --gold-border: rgba(92, 200, 255, 0.42);
+      --gold-focus: rgba(92, 200, 255, 0.58);
+      --gold-focus-ring: rgba(92, 200, 255, 0.15);
+      --gold-text-hi: #cceeff;
+      --btn-primary-bg: linear-gradient(135deg, #74d4ff 0%, #30a3e6 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #8bddff 0%, #41b1f2 100%);
+      --btn-primary-border: rgba(196, 238, 255, 0.42);
+      --btn-primary-border-hover: rgba(214, 244, 255, 0.58);
+      --btn-primary-text: #041522;
+      --btn-primary-shadow: rgba(48, 163, 230, 0.3);
+      --btn-primary-shadow-hover: rgba(48, 163, 230, 0.44);
+      --jade: #3ee5c5;
+      --jade-soft: rgba(62, 229, 197, 0.13);
+      --jade-border: rgba(62, 229, 197, 0.4);
+      --brand-bg: linear-gradient(145deg, #172b42, #0b1623);
+      --brand-border: rgba(92, 200, 255, 0.36);
+      --popover-bg: #102032;
+      --tabs-bg: #08121d;
+      --input-bg: #0a1522;
+      --item-hover-border: rgba(92, 200, 255, 0.3);
+      --item-active-bg: linear-gradient(90deg, rgba(92, 200, 255, 0.17) 0%, rgba(92, 200, 255, 0.05) 100%);
+      --artist-card-hover: rgba(92, 200, 255, 0.1);
+      --canvas-bg: #050c14;
+      --hint-bg: rgba(7, 16, 25, 0.76);
+      --mixer-bg: rgba(7, 16, 25, 0.5);
+      --dialog-bg: #0f1e2f;
+    }
+
+    /* 暮櫻和室 (Twilight Sakura & Lantern Amber) */
+    html[data-theme="sakura"] {
+      color-scheme: dark;
+      --bg: #120d11;
+      --surface: #1b141a;
+      --surface-2: #241b23;
+      --surface-3: #2f232e;
+      --bg-glow-1: rgba(240, 154, 180, 0.12);
+      --bg-glow-2: rgba(240, 196, 118, 0.07);
+      --border: rgba(255, 220, 232, 0.09);
+      --border-strong: rgba(255, 220, 232, 0.17);
+      --text: #faf0f3;
+      --muted: #ab929c;
+      --gold: #f09ab4;
+      --gold-deep: #d46d8d;
+      --gold-soft: rgba(240, 154, 180, 0.14);
+      --gold-border: rgba(240, 154, 180, 0.42);
+      --gold-focus: rgba(240, 154, 180, 0.58);
+      --gold-focus-ring: rgba(240, 154, 180, 0.15);
+      --gold-text-hi: #ffd8e4;
+      --btn-primary-bg: linear-gradient(135deg, #f6aec4 0%, #d97192 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #ffbed1 0%, #e47e9e 100%);
+      --btn-primary-border: rgba(255, 224, 234, 0.4);
+      --btn-primary-border-hover: rgba(255, 232, 240, 0.55);
+      --btn-primary-text: #1c0b12;
+      --btn-primary-shadow: rgba(217, 113, 146, 0.28);
+      --btn-primary-shadow-hover: rgba(217, 113, 146, 0.4);
+      --jade: #f0c476;
+      --jade-soft: rgba(240, 196, 118, 0.14);
+      --jade-border: rgba(240, 196, 118, 0.42);
+      --brand-bg: linear-gradient(145deg, #2d1f2b, #171016);
+      --brand-border: rgba(240, 154, 180, 0.36);
+      --popover-bg: #201720;
+      --tabs-bg: #130e13;
+      --input-bg: #161016;
+      --item-hover-border: rgba(240, 154, 180, 0.32);
+      --item-active-bg: linear-gradient(90deg, rgba(240, 154, 180, 0.17) 0%, rgba(240, 154, 180, 0.05) 100%);
+      --artist-card-hover: rgba(240, 154, 180, 0.1);
+      --canvas-bg: #0c080c;
+      --hint-bg: rgba(18, 13, 17, 0.76);
+      --mixer-bg: rgba(18, 13, 17, 0.52);
+      --dialog-bg: #1e161d;
+    }
+
+    /* 翡翠爵士 (Emerald Jazz Lounge) */
+    html[data-theme="emerald"] {
+      color-scheme: dark;
+      --bg: #07100c;
+      --surface: #0e1a15;
+      --surface-2: #15251e;
+      --surface-3: #1d3228;
+      --bg-glow-1: rgba(58, 212, 155, 0.11);
+      --bg-glow-2: rgba(228, 186, 108, 0.07);
+      --border: rgba(184, 240, 214, 0.09);
+      --border-strong: rgba(184, 240, 214, 0.17);
+      --text: #edf6f1;
+      --muted: #89a598;
+      --gold: #3ad49b;
+      --gold-deep: #1fa876;
+      --gold-soft: rgba(58, 212, 155, 0.14);
+      --gold-border: rgba(58, 212, 155, 0.42);
+      --gold-focus: rgba(58, 212, 155, 0.58);
+      --gold-focus-ring: rgba(58, 212, 155, 0.15);
+      --gold-text-hi: #c3f7e2;
+      --btn-primary-bg: linear-gradient(135deg, #52e2ad 0%, #22ad7a 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #68ebbc 0%, #2cbd88 100%);
+      --btn-primary-border: rgba(196, 252, 232, 0.38);
+      --btn-primary-border-hover: rgba(214, 255, 240, 0.54);
+      --btn-primary-text: #051811;
+      --btn-primary-shadow: rgba(34, 173, 122, 0.28);
+      --btn-primary-shadow-hover: rgba(34, 173, 122, 0.4);
+      --jade: #e4ba6c;
+      --jade-soft: rgba(228, 186, 108, 0.14);
+      --jade-border: rgba(228, 186, 108, 0.42);
+      --brand-bg: linear-gradient(145deg, #192e24, #0c1712);
+      --brand-border: rgba(58, 212, 155, 0.36);
+      --popover-bg: #11211a;
+      --tabs-bg: #08120e;
+      --input-bg: #0a1510;
+      --item-hover-border: rgba(58, 212, 155, 0.32);
+      --item-active-bg: linear-gradient(90deg, rgba(58, 212, 155, 0.17) 0%, rgba(58, 212, 155, 0.05) 100%);
+      --artist-card-hover: rgba(58, 212, 155, 0.1);
+      --canvas-bg: #050b08;
+      --hint-bg: rgba(7, 16, 12, 0.76);
+      --mixer-bg: rgba(7, 16, 12, 0.52);
+      --dialog-bg: #101f19;
     }
 
     * { box-sizing: border-box; }
@@ -42,12 +329,13 @@
     body {
       margin: 0;
       background:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(224, 185, 115, 0.11), transparent 65%),
-        radial-gradient(ellipse 55% 40% at 85% 15%, rgba(94, 158, 255, 0.06), transparent 60%),
+        radial-gradient(ellipse 80% 50% at 50% -10%, var(--bg-glow-1), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 85% 15%, var(--bg-glow-2), transparent 60%),
         var(--bg);
       color: var(--text);
       min-height: 100vh;
       -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.2s ease;
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
 
@@ -62,13 +350,11 @@
     }
 
     .card {
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0.008) 100%), var(--surface);
+      background: var(--card-grad), var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       padding: 1.15rem;
-      box-shadow:
-        0 20px 48px rgba(0, 0, 0, 0.42),
-        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      box-shadow: var(--card-shadow);
     }
 
     /* Top Header */
@@ -92,11 +378,11 @@
       height: 42px;
       border-radius: 12px;
       flex-shrink: 0;
-      background: linear-gradient(145deg, #212432, #12141c);
-      border: 1px solid rgba(224, 185, 115, 0.32);
+      background: var(--brand-bg);
+      border: 1px solid var(--brand-border);
       display: grid;
       place-items: center;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      box-shadow: var(--brand-shadow);
     }
     h1 {
       margin: 0;
@@ -119,10 +405,12 @@
       flex-wrap: wrap;
       align-items: center;
     }
-    .api-menu {
+
+    /* Header Popover Menus (風格切換 & API 端點) */
+    .popover-menu {
       position: relative;
     }
-    .api-menu summary {
+    .popover-menu summary {
       list-style: none;
       cursor: pointer;
       user-select: none;
@@ -132,29 +420,52 @@
       border-radius: 999px;
       background: var(--surface-2);
       border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
       transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
     }
-    .api-menu summary::-webkit-details-marker { display: none; }
-    .api-menu summary:hover,
-    .api-menu[open] summary {
+    .popover-menu summary::-webkit-details-marker { display: none; }
+    .popover-menu summary:hover,
+    .popover-menu[open] summary {
       color: var(--text);
       border-color: var(--border-strong);
       background: var(--surface-3);
     }
-    .api-popover {
+    .theme-menu summary {
+      color: var(--text);
+    }
+    .theme-dot-pair {
+      display: inline-flex;
+      align-items: center;
+    }
+    .theme-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(128, 128, 128, 0.45);
+      display: inline-block;
+    }
+    .theme-dot + .theme-dot {
+      margin-left: -3px;
+    }
+    .popover-panel {
       position: absolute;
       right: 0;
       top: calc(100% + 0.45rem);
       z-index: 40;
-      min-width: 176px;
+      min-width: 184px;
       padding: 0.4rem;
-      border-radius: 12px;
-      background: #171a24;
+      border-radius: 13px;
+      background: var(--popover-bg);
       border: 1px solid var(--border-strong);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--popover-shadow);
       display: flex;
       flex-direction: column;
-      gap: 0.2rem;
+      gap: 0.22rem;
+    }
+    .theme-popover {
+      min-width: 224px;
     }
     .api-popover a {
       color: var(--text);
@@ -165,8 +476,64 @@
       transition: background 0.14s ease, color 0.14s ease;
     }
     .api-popover a:hover {
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--popover-hover);
       color: var(--gold);
+    }
+    .theme-option {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 9px;
+      padding: 0.48rem 0.6rem;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 0.6rem;
+      text-align: left;
+      color: var(--text);
+    }
+    .theme-option:hover:not(:disabled) {
+      background: var(--popover-hover);
+      border-color: var(--border);
+    }
+    .theme-option.active {
+      background: var(--gold-soft);
+      border-color: var(--gold-border);
+    }
+    .theme-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+    }
+    .theme-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .theme-meta strong {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .theme-meta small {
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.2;
+    }
+    .theme-check {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--gold);
+      opacity: 0;
+    }
+    .theme-option.active .theme-check {
+      opacity: 1;
     }
 
     /* Controls & Buttons */
@@ -180,8 +547,8 @@
     }
     input:focus, select:focus {
       outline: none;
-      border-color: rgba(224, 185, 115, 0.55);
-      box-shadow: 0 0 0 3px rgba(224, 185, 115, 0.12);
+      border-color: var(--gold-focus);
+      box-shadow: 0 0 0 3px var(--gold-focus-ring);
     }
     select {
       cursor: pointer;
@@ -202,16 +569,16 @@
     button:disabled { opacity: 0.48; cursor: not-allowed; }
 
     button.primary {
-      background: linear-gradient(135deg, #e7c482 0%, #c89849 100%);
-      border-color: rgba(255, 236, 198, 0.35);
-      color: #14110b;
+      background: var(--btn-primary-bg);
+      border-color: var(--btn-primary-border);
+      color: var(--btn-primary-text);
       font-weight: 700;
-      box-shadow: 0 6px 20px rgba(200, 152, 73, 0.28);
+      box-shadow: 0 6px 20px var(--btn-primary-shadow);
     }
     button.primary:hover:not(:disabled) {
-      background: linear-gradient(135deg, #efd093 0%, #d4a455 100%);
-      border-color: rgba(255, 240, 208, 0.5);
-      box-shadow: 0 8px 24px rgba(200, 152, 73, 0.38);
+      background: var(--btn-primary-bg-hover);
+      border-color: var(--btn-primary-border-hover);
+      box-shadow: 0 8px 24px var(--btn-primary-shadow-hover);
     }
 
     .pill-btn {
@@ -223,20 +590,20 @@
       font-size: 0.8rem;
       padding: 0.42rem 0.88rem;
       border-radius: 999px;
-      background: linear-gradient(135deg, #e7c482 0%, #c89849 100%);
+      background: var(--btn-primary-bg);
       border-color: transparent;
-      color: #14110b;
+      color: var(--btn-primary-text);
       font-weight: 700;
-      box-shadow: 0 6px 18px rgba(200, 152, 73, 0.25);
+      box-shadow: 0 6px 18px var(--btn-primary-shadow);
     }
     .install-btn:hover:not(:disabled) {
-      background: linear-gradient(135deg, #f0d297 0%, #d6a656 100%);
+      background: var(--btn-primary-bg-hover);
       border-color: transparent;
     }
 
     button.toggle.active {
       background: var(--jade-soft);
-      border-color: rgba(56, 217, 169, 0.42);
+      border-color: var(--jade-border);
       color: var(--jade);
       font-weight: 600;
     }
@@ -246,7 +613,7 @@
       color: var(--muted);
       padding: 0.34rem 0.68rem;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.035);
+      background: var(--badge-bg);
       border: 1px solid var(--border);
       white-space: nowrap;
       display: inline-flex;
@@ -255,13 +622,13 @@
     }
     .badge.active {
       color: var(--jade);
-      border-color: rgba(56, 217, 169, 0.36);
+      border-color: var(--jade-border);
       background: var(--jade-soft);
     }
     .badge.warn {
-      color: #ffd43b;
-      border-color: rgba(255, 212, 59, 0.42);
-      background: rgba(255, 212, 59, 0.12);
+      color: var(--warn-text);
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
     }
 
     /* Sidebar Library */
@@ -278,7 +645,7 @@
       grid-template-columns: 1fr 1fr;
       gap: 0.28rem;
       padding: 0.26rem;
-      background: #0b0d13;
+      background: var(--tabs-bg);
       border: 1px solid var(--border);
       border-radius: 12px;
     }
@@ -293,12 +660,12 @@
     }
     .browse-tab:hover:not(.active) {
       color: var(--text);
-      background: rgba(255, 255, 255, 0.04);
+      background: var(--tab-hover);
       border-color: transparent;
     }
     .browse-tab.active {
       background: var(--gold-soft);
-      border-color: rgba(224, 185, 115, 0.38);
+      border-color: var(--gold-border);
       color: var(--gold);
     }
 
@@ -320,13 +687,13 @@
       width: 100%;
       padding-left: 2.15rem;
       border-radius: 11px;
-      background: #0e1017;
+      background: var(--input-bg);
       font-size: 0.88rem;
     }
     #category {
       width: 100%;
       border-radius: 11px;
-      background: #0e1017;
+      background: var(--input-bg);
       font-size: 0.86rem;
     }
 
@@ -360,8 +727,8 @@
       text-align: left;
       width: 100%;
       padding: 0.65rem 0.82rem;
-      background: rgba(255, 255, 255, 0.02);
-      border: 1px solid rgba(255, 255, 255, 0.035);
+      background: var(--item-bg);
+      border: 1px solid var(--item-border);
       border-radius: 11px;
       display: flex;
       flex-direction: column;
@@ -369,12 +736,12 @@
       gap: 0.22rem;
     }
     .song-item:hover {
-      background: rgba(255, 255, 255, 0.05);
-      border-color: rgba(224, 185, 115, 0.25);
+      background: var(--item-hover-bg);
+      border-color: var(--item-hover-border);
     }
     .song-item.active {
-      background: linear-gradient(90deg, rgba(224, 185, 115, 0.16) 0%, rgba(224, 185, 115, 0.05) 100%);
-      border-color: rgba(224, 185, 115, 0.45);
+      background: var(--item-active-bg);
+      border-color: var(--gold-border);
       padding-left: 0.96rem;
     }
     .song-item.active::before {
@@ -388,7 +755,7 @@
       background: var(--gold);
     }
     .song-item.active .song-title {
-      color: #f9e6be;
+      color: var(--gold-text-hi);
     }
     .song-title {
       font-weight: 600;
@@ -409,7 +776,7 @@
       gap: 0.45rem;
       padding: 0.48rem 0.58rem;
       background: var(--gold-soft);
-      border: 1px solid rgba(224, 185, 115, 0.34);
+      border: 1px solid var(--gold-border);
       border-radius: 11px;
     }
     .artist-bar[hidden],
@@ -428,12 +795,12 @@
       font-size: 0.76rem;
       border-radius: 8px;
       white-space: nowrap;
-      background: rgba(10, 11, 15, 0.55);
+      background: var(--artist-back-bg);
     }
     .artist-active-name {
       font-weight: 700;
       font-size: 0.87rem;
-      color: #f8e5be;
+      color: var(--gold-text-hi);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -457,8 +824,8 @@
     .artist-card {
       text-align: left;
       padding: 0.65rem 0.68rem;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--artist-card-bg);
+      border: 1px solid var(--artist-card-border);
       border-radius: 12px;
       display: flex;
       align-items: center;
@@ -467,8 +834,8 @@
       min-width: 0;
     }
     .artist-card:hover {
-      background: rgba(224, 185, 115, 0.09);
-      border-color: rgba(224, 185, 115, 0.36);
+      background: var(--artist-card-hover);
+      border-color: var(--gold-border);
       transform: translateY(-1px);
     }
     .artist-avatar {
@@ -483,7 +850,7 @@
       font-size: 0.83rem;
       letter-spacing: 0.02em;
       color: #fdfbf7;
-      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.28);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.22);
     }
     .artist-info {
       display: flex;
@@ -552,13 +919,11 @@
     /* Piano Roll Frame */
     .canvas-wrap {
       position: relative;
-      background: #07090e;
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: var(--canvas-bg);
+      border: 1px solid var(--canvas-border);
       border-radius: 14px;
       overflow: hidden;
-      box-shadow:
-        inset 0 2px 16px rgba(0, 0, 0, 0.65),
-        0 12px 30px rgba(0, 0, 0, 0.38);
+      box-shadow: var(--canvas-shadow);
     }
     canvas#roll {
       display: block;
@@ -571,10 +936,10 @@
       top: 10px;
       right: 12px;
       font-size: 0.72rem;
-      color: rgba(243, 241, 236, 0.62);
-      background: rgba(10, 11, 15, 0.72);
+      color: var(--hint-text);
+      background: var(--hint-bg);
       backdrop-filter: blur(6px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--hint-border);
       padding: 0.24rem 0.6rem;
       border-radius: 999px;
       pointer-events: none;
@@ -613,8 +978,8 @@
         to right,
         var(--track-fill, var(--gold)) 0%,
         var(--track-fill, var(--gold)) var(--pct, 0%),
-        rgba(255, 255, 255, 0.11) var(--pct, 0%),
-        rgba(255, 255, 255, 0.11) 100%
+        var(--track-empty) var(--pct, 0%),
+        var(--track-empty) 100%
       );
     }
     input[type="range"]::-webkit-slider-thumb {
@@ -623,10 +988,10 @@
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      background: #faf6ee;
+      background: var(--thumb-bg);
       border: 2px solid var(--track-fill, var(--gold));
       margin-top: -4px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      box-shadow: var(--thumb-shadow);
       transition: transform 0.12s ease;
     }
     input[type="range"]:hover::-webkit-slider-thumb {
@@ -635,7 +1000,7 @@
     input[type="range"]::-moz-range-track {
       height: 6px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.11);
+      background: var(--track-empty);
     }
     input[type="range"]::-moz-range-progress {
       height: 6px;
@@ -646,9 +1011,9 @@
       width: 14px;
       height: 14px;
       border-radius: 50%;
-      background: #faf6ee;
+      background: var(--thumb-bg);
       border: 2px solid var(--track-fill, var(--gold));
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      box-shadow: var(--thumb-shadow);
     }
     .progress-row input[type="range"] {
       flex: 1;
@@ -689,7 +1054,7 @@
 
     /* Acoustic Mixer Rack */
     .mixer-panel {
-      background: rgba(10, 11, 15, 0.48);
+      background: var(--mixer-bg);
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 0.85rem;
@@ -700,8 +1065,8 @@
       gap: 0.7rem;
     }
     .slider-box {
-      background: rgba(255, 255, 255, 0.022);
-      border: 1px solid rgba(255, 255, 255, 0.055);
+      background: var(--slider-box-bg);
+      border: 1px solid var(--slider-box-border);
       border-radius: 11px;
       padding: 0.58rem 0.78rem 0.68rem;
       display: flex;
@@ -729,19 +1094,19 @@
     dialog {
       max-width: 460px;
       width: calc(100% - 2rem);
-      background: #141722;
+      background: var(--dialog-bg);
       color: var(--text);
       border: 1px solid var(--border-strong);
       border-radius: 18px;
       padding: 1.35rem;
-      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+      box-shadow: var(--dialog-shadow);
     }
     dialog::backdrop {
-      background: rgba(5, 6, 10, 0.78);
+      background: var(--dialog-backdrop);
       backdrop-filter: blur(6px);
     }
     dialog h2 { margin: 0 0 0.7rem; font-size: 1.12rem; letter-spacing: -0.01em; }
-    dialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; color: #d5d9e4; font-size: 0.9rem; }
+    dialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; color: var(--dialog-list-text); font-size: 0.9rem; }
     dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
 
     .cache-grid {
@@ -783,12 +1148,12 @@
       margin-top: 0.8rem;
     }
     button.danger {
-      border-color: rgba(255, 107, 107, 0.35);
-      color: #ff9c9c;
+      border-color: var(--danger-border);
+      color: var(--danger-text);
     }
     button.danger:hover:not(:disabled) {
       border-color: var(--danger);
-      background: rgba(255, 107, 107, 0.14);
+      background: var(--danger-bg);
     }
 
     @media (max-width: 960px) {
@@ -850,13 +1215,13 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <rect x="2.5" y="4" width="19" height="16" rx="3" stroke="#e0b973" stroke-width="1.5"/>
-            <line x1="7.25" y1="4.5" x2="7.25" y2="19.5" stroke="rgba(243,241,236,0.28)" stroke-width="1"/>
-            <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="rgba(243,241,236,0.28)" stroke-width="1"/>
-            <line x1="16.75" y1="4.5" x2="16.75" y2="19.5" stroke="rgba(243,241,236,0.28)" stroke-width="1"/>
-            <rect x="5.7" y="4.5" width="3.1" height="9.2" rx="1" fill="#e0b973"/>
-            <rect x="10.45" y="4.5" width="3.1" height="9.2" rx="1" fill="#e0b973"/>
-            <rect x="15.2" y="4.5" width="3.1" height="9.2" rx="1" fill="#e0b973"/>
+            <rect x="2.5" y="4" width="19" height="16" rx="3" stroke="var(--gold)" stroke-width="1.5"/>
+            <line x1="7.25" y1="4.5" x2="7.25" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="16.75" y1="4.5" x2="16.75" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <rect x="5.7" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="10.45" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="15.2" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
           </svg>
         </div>
         <div>
@@ -869,9 +1234,61 @@
         <button id="btnCache" class="pill-btn" type="button">💾 離線快取</button>
         <button id="btnInstall" class="install-btn" type="button">📲 安裝到手機</button>
         <span id="installedBadge" class="badge active" hidden>📱 已安裝模式</span>
-        <details class="api-menu">
+        <details id="themeMenu" class="theme-menu popover-menu">
+          <summary aria-label="切換介面風格">
+            <span class="theme-dot-pair" aria-hidden="true">
+              <span class="theme-dot" id="themeDotPrimary" style="background:#0a0b0f;"></span>
+              <span class="theme-dot" id="themeDotAccent" style="background:#e0b973;"></span>
+            </span>
+            <span id="themeCurrentLabel">黑曜石</span>
+            <span aria-hidden="true">▾</span>
+          </summary>
+          <div class="popover-panel theme-popover" role="menu" aria-label="介面風格選擇">
+            <button type="button" class="theme-option active" data-theme-choice="obsidian" role="menuitemradio" aria-checked="true">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #0a0b0f 48%, #e0b973 52%);"></span>
+              <span class="theme-meta">
+                <strong>黑曜石</strong>
+                <small>深邃音樂廳 · 香檳金</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="ivory" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #f3ede2 48%, #a96a1c 52%);"></span>
+              <span class="theme-meta">
+                <strong>象牙琴房</strong>
+                <small>明亮日間 · 暖棕象牙</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="nordic" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #071019 48%, #5cc8ff 52%);"></span>
+              <span class="theme-meta">
+                <strong>北歐冰藍</strong>
+                <small>峽灣夜色 · 極光冰藍</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="sakura" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #1b141a 48%, #f09ab4 52%);"></span>
+              <span class="theme-meta">
+                <strong>暮櫻和室</strong>
+                <small>暮色墨紫 · 櫻粉暖燈</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="emerald" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #07100c 48%, #3ad49b 52%);"></span>
+              <span class="theme-meta">
+                <strong>翡翠爵士</strong>
+                <small>絲絨森綠 · 復古黃銅</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+        </details>
+        <details class="api-menu popover-menu">
           <summary>API 端點 ▾</summary>
-          <div class="api-popover">
+          <div class="popover-panel api-popover">
             <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
             <a href="./api/v1/index.json" target="_blank">index.json</a>
             <a href="./api/v1/categories.json" target="_blank">categories.json</a>
@@ -1213,6 +1630,210 @@
       }
     }
 
+    // 多風格主題設定（同步控制頁面色彩、狀態列 theme-color 與即時鋼琴捲簾 Canvas 配色）
+    const THEME_STORAGE_KEY = "java_music_demo:theme";
+    const THEME_CONFIGS = {
+      obsidian: {
+        label: "黑曜石",
+        metaColor: "#0a0b0f",
+        dotPrimary: "#0a0b0f",
+        dotAccent: "#e0b973",
+        canvas: {
+          bgTop: "#07080d",
+          bgMid: "#0b0e16",
+          bgBot: "#111623",
+          kbBg: "#080a0f",
+          gridStroke: "rgba(255, 255, 255, 0.055)",
+          octLabel: "rgba(224, 185, 115, 0.36)",
+          whiteHue: 214,
+          whiteSat: 88,
+          blackHue: 164,
+          blackSat: 78,
+          noteLightIdle: 47,
+          noteLightActive: 66,
+          noteStrokeIdle: "rgba(6, 8, 14, 0.85)",
+          noteStrokeActive: "rgba(255, 248, 232, 0.72)",
+          whiteGlow: "rgba(224, 185, 115, 0.56)",
+          blackGlow: "rgba(56, 217, 169, 0.56)",
+          railTop: "rgba(224, 185, 115, 0.34)",
+          railBot: "rgba(110, 32, 32, 0.68)",
+          whiteKeyStroke: "rgba(18, 22, 32, 0.65)",
+          whiteActiveTop: "#70a8ff",
+          whiteActiveBot: "#3b7ae8",
+          blackActiveTop: "#5ef0c3",
+          blackActiveBot: "#1ca880",
+        },
+      },
+      ivory: {
+        label: "象牙琴房",
+        metaColor: "#f3ede2",
+        dotPrimary: "#f3ede2",
+        dotAccent: "#a96a1c",
+        canvas: {
+          bgTop: "#ede5d7",
+          bgMid: "#e4d9c6",
+          bgBot: "#d9cab3",
+          kbBg: "#c9baa3",
+          gridStroke: "rgba(62, 43, 24, 0.11)",
+          octLabel: "rgba(130, 82, 22, 0.62)",
+          whiteHue: 216,
+          whiteSat: 72,
+          blackHue: 165,
+          blackSat: 66,
+          noteLightIdle: 44,
+          noteLightActive: 54,
+          noteStrokeIdle: "rgba(42, 31, 19, 0.45)",
+          noteStrokeActive: "rgba(255, 252, 244, 0.92)",
+          whiteGlow: "rgba(184, 118, 34, 0.55)",
+          blackGlow: "rgba(21, 138, 108, 0.52)",
+          railTop: "rgba(169, 106, 28, 0.48)",
+          railBot: "rgba(122, 34, 34, 0.78)",
+          whiteKeyStroke: "rgba(68, 52, 34, 0.45)",
+          whiteActiveTop: "#4f8ae0",
+          whiteActiveBot: "#2a60b5",
+          blackActiveTop: "#2eb892",
+          blackActiveBot: "#127d60",
+        },
+      },
+      nordic: {
+        label: "北歐冰藍",
+        metaColor: "#071019",
+        dotPrimary: "#071019",
+        dotAccent: "#5cc8ff",
+        canvas: {
+          bgTop: "#050c14",
+          bgMid: "#091523",
+          bgBot: "#0f2136",
+          kbBg: "#060d16",
+          gridStroke: "rgba(164, 216, 255, 0.065)",
+          octLabel: "rgba(92, 200, 255, 0.42)",
+          whiteHue: 199,
+          whiteSat: 90,
+          blackHue: 162,
+          blackSat: 80,
+          noteLightIdle: 48,
+          noteLightActive: 68,
+          noteStrokeIdle: "rgba(4, 10, 18, 0.85)",
+          noteStrokeActive: "rgba(224, 246, 255, 0.78)",
+          whiteGlow: "rgba(92, 200, 255, 0.58)",
+          blackGlow: "rgba(62, 229, 197, 0.58)",
+          railTop: "rgba(92, 200, 255, 0.36)",
+          railBot: "rgba(22, 68, 106, 0.72)",
+          whiteKeyStroke: "rgba(12, 24, 38, 0.65)",
+          whiteActiveTop: "#7cd8ff",
+          whiteActiveBot: "#2a96db",
+          blackActiveTop: "#64f2d6",
+          blackActiveBot: "#18a88b",
+        },
+      },
+      sakura: {
+        label: "暮櫻和室",
+        metaColor: "#120d11",
+        dotPrimary: "#1b141a",
+        dotAccent: "#f09ab4",
+        canvas: {
+          bgTop: "#0c080c",
+          bgMid: "#150e15",
+          bgBot: "#211520",
+          kbBg: "#0d090d",
+          gridStroke: "rgba(255, 216, 230, 0.06)",
+          octLabel: "rgba(240, 154, 180, 0.42)",
+          whiteHue: 342,
+          whiteSat: 82,
+          blackHue: 38,
+          blackSat: 86,
+          noteLightIdle: 52,
+          noteLightActive: 70,
+          noteStrokeIdle: "rgba(14, 7, 12, 0.85)",
+          noteStrokeActive: "rgba(255, 242, 246, 0.78)",
+          whiteGlow: "rgba(240, 154, 180, 0.58)",
+          blackGlow: "rgba(240, 196, 118, 0.58)",
+          railTop: "rgba(240, 154, 180, 0.36)",
+          railBot: "rgba(116, 36, 62, 0.72)",
+          whiteKeyStroke: "rgba(26, 16, 24, 0.65)",
+          whiteActiveTop: "#f9adc5",
+          whiteActiveBot: "#d16286",
+          blackActiveTop: "#f9d68e",
+          blackActiveBot: "#c78e34",
+        },
+      },
+      emerald: {
+        label: "翡翠爵士",
+        metaColor: "#07100c",
+        dotPrimary: "#07100c",
+        dotAccent: "#3ad49b",
+        canvas: {
+          bgTop: "#050b08",
+          bgMid: "#091510",
+          bgBot: "#10231b",
+          kbBg: "#060c09",
+          gridStroke: "rgba(184, 240, 214, 0.06)",
+          octLabel: "rgba(228, 186, 108, 0.42)",
+          whiteHue: 41,
+          whiteSat: 82,
+          blackHue: 158,
+          blackSat: 78,
+          noteLightIdle: 49,
+          noteLightActive: 68,
+          noteStrokeIdle: "rgba(5, 12, 9, 0.85)",
+          noteStrokeActive: "rgba(244, 255, 248, 0.78)",
+          whiteGlow: "rgba(228, 186, 108, 0.58)",
+          blackGlow: "rgba(58, 212, 155, 0.58)",
+          railTop: "rgba(228, 186, 108, 0.36)",
+          railBot: "rgba(22, 82, 58, 0.72)",
+          whiteKeyStroke: "rgba(14, 26, 20, 0.65)",
+          whiteActiveTop: "#f0cc80",
+          whiteActiveBot: "#c4933b",
+          blackActiveTop: "#62edb8",
+          blackActiveBot: "#1da372",
+        },
+      },
+    };
+
+    const themeMenuEl = document.getElementById("themeMenu");
+    const themeCurrentLabelEl = document.getElementById("themeCurrentLabel");
+    const themeDotPrimaryEl = document.getElementById("themeDotPrimary");
+    const themeDotAccentEl = document.getElementById("themeDotAccent");
+    const themeOptionEls = [...document.querySelectorAll(".theme-option[data-theme-choice]")];
+    const themeMetaEl = document.querySelector('meta[name="theme-color"]');
+
+    let currentTheme =
+      document.documentElement.dataset.theme && THEME_CONFIGS[document.documentElement.dataset.theme]
+        ? document.documentElement.dataset.theme
+        : "obsidian";
+
+    function applyTheme(themeId, { persist = true, closeMenu = false } = {}) {
+      const next = THEME_CONFIGS[themeId] ? themeId : "obsidian";
+      const cfg = THEME_CONFIGS[next];
+      currentTheme = next;
+      document.documentElement.dataset.theme = next;
+      if (themeMetaEl) themeMetaEl.setAttribute("content", cfg.metaColor);
+      if (themeCurrentLabelEl) themeCurrentLabelEl.textContent = cfg.label;
+      if (themeDotPrimaryEl) themeDotPrimaryEl.style.background = cfg.dotPrimary;
+      if (themeDotAccentEl) themeDotAccentEl.style.background = cfg.dotAccent;
+
+      for (const btn of themeOptionEls) {
+        const isSelected = btn.dataset.themeChoice === next;
+        btn.classList.toggle("active", isSelected);
+        btn.setAttribute("aria-checked", String(isSelected));
+      }
+      if (persist) {
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch {}
+      }
+      if (closeMenu && themeMenuEl) {
+        themeMenuEl.open = false;
+      }
+    }
+
+    for (const btn of themeOptionEls) {
+      btn.addEventListener("click", () => {
+        applyTheme(btn.dataset.themeChoice, { persist: true, closeMenu: true });
+      });
+    }
+    applyTheme(currentTheme, { persist: false, closeMenu: false });
+
     let currentSongDetail = null;
     let selectedSongId = null;
     let manualKeys = new Set();
@@ -1247,6 +1868,7 @@
       }
 
       const ctx = canvas.getContext("2d");
+      const pal = (THEME_CONFIGS[currentTheme] ?? THEME_CONFIGS.obsidian).canvas;
       computeKeyGeom(w);
 
       const kbHeight = Math.round(h * 0.24);
@@ -1254,21 +1876,21 @@
       const windowMs = 2600; // 提前顯示 2.6 秒音符
       const pxPerMs = rollHeight / windowMs;
 
-      // 深邃音樂廳背景漸層
+      // 主題對應之捲簾背景漸層
       const bgGrad = ctx.createLinearGradient(0, 0, 0, rollHeight);
-      bgGrad.addColorStop(0, "#07080d");
-      bgGrad.addColorStop(0.7, "#0b0e16");
-      bgGrad.addColorStop(1, "#111623");
+      bgGrad.addColorStop(0, pal.bgTop);
+      bgGrad.addColorStop(0.7, pal.bgMid);
+      bgGrad.addColorStop(1, pal.bgBot);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, rollHeight);
-      ctx.fillStyle = "#080a0f";
+      ctx.fillStyle = pal.kbBg;
       ctx.fillRect(0, rollHeight, w, kbHeight);
 
-      // 垂直八度格線與細緻 C1..C7 八度標示
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+      // 垂直八度格線與細緻 C2..C6 八度標示
+      ctx.strokeStyle = pal.gridStroke;
       ctx.lineWidth = Math.max(1, dpr * 0.75);
       ctx.font = `${Math.round(9.5 * dpr)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-      ctx.fillStyle = "rgba(224, 185, 115, 0.34)";
+      ctx.fillStyle = pal.octLabel;
       ctx.textBaseline = "top";
       for (let m = 24; m <= 108; m += 12) {
         const g = keyGeom.get(m);
@@ -1321,12 +1943,12 @@
         const drawW = Math.max(2 * dpr, g.laneW - padX * 2);
         const radius = Math.min(3.5 * dpr, drawW * 0.42, drawH * 0.45);
 
-        const hue = g.black ? 164 : 214;
-        const sat = g.black ? 78 : 88;
-        const baseL = isActive ? 66 : 47 + (n.velocity / 127) * 14;
+        const hue = g.black ? pal.blackHue : pal.whiteHue;
+        const sat = g.black ? pal.blackSat : pal.whiteSat;
+        const baseL = isActive ? pal.noteLightActive : pal.noteLightIdle + (n.velocity / 127) * 14;
         const barGrad = ctx.createLinearGradient(drawX, drawTop, drawX, drawTop + drawH);
         barGrad.addColorStop(0, `hsl(${hue}, ${sat}%, ${Math.min(82, baseL + 10)}%)`);
-        barGrad.addColorStop(1, `hsl(${hue}, ${sat}%, ${Math.max(34, baseL - 7)}%)`);
+        barGrad.addColorStop(1, `hsl(${hue}, ${sat}%, ${Math.max(30, baseL - 7)}%)`);
         ctx.fillStyle = barGrad;
 
         ctx.beginPath();
@@ -1337,7 +1959,7 @@
         }
         ctx.fill();
 
-        ctx.strokeStyle = isActive ? "rgba(255, 248, 232, 0.72)" : "rgba(6, 8, 14, 0.85)";
+        ctx.strokeStyle = isActive ? pal.noteStrokeActive : pal.noteStrokeIdle;
         ctx.lineWidth = Math.max(1, dpr * 0.8);
         ctx.stroke();
 
@@ -1346,7 +1968,7 @@
           const cx = drawX + drawW * 0.5;
           const glowR = Math.max(10 * dpr, g.laneW * 1.4);
           const glow = ctx.createRadialGradient(cx, rollHeight, 1, cx, rollHeight, glowR);
-          glow.addColorStop(0, g.black ? "rgba(56, 217, 169, 0.55)" : "rgba(224, 185, 115, 0.55)");
+          glow.addColorStop(0, g.black ? pal.blackGlow : pal.whiteGlow);
           glow.addColorStop(1, "rgba(0, 0, 0, 0)");
           ctx.fillStyle = glow;
           ctx.fillRect(cx - glowR, rollHeight - glowR, glowR * 2, glowR);
@@ -1354,11 +1976,11 @@
       }
       ctx.restore();
 
-      // 琴鍵絨布壓條（紅色／香檳金微暗壓條，還原真實平台鋼琴細節）
+      // 琴鍵絨布壓條（隨風格連動，還原真實平台鋼琴細節）
       const railH = Math.max(2 * dpr, 2.5);
       const railGrad = ctx.createLinearGradient(0, rollHeight - railH, 0, rollHeight);
-      railGrad.addColorStop(0, "rgba(224, 185, 115, 0.32)");
-      railGrad.addColorStop(1, "rgba(110, 32, 32, 0.65)");
+      railGrad.addColorStop(0, pal.railTop);
+      railGrad.addColorStop(1, pal.railBot);
       ctx.fillStyle = railGrad;
       ctx.fillRect(0, rollHeight - railH, w, railH);
 
@@ -1370,8 +1992,8 @@
       whiteGrad.addColorStop(1, "#d5d0c4");
 
       const whiteActiveGrad = ctx.createLinearGradient(0, rollHeight, 0, h);
-      whiteActiveGrad.addColorStop(0, "#70a8ff");
-      whiteActiveGrad.addColorStop(1, "#3b7ae8");
+      whiteActiveGrad.addColorStop(0, pal.whiteActiveTop);
+      whiteActiveGrad.addColorStop(1, pal.whiteActiveBot);
 
       for (let m = 21; m <= 108; m++) {
         const g = keyGeom.get(m);
@@ -1379,7 +2001,7 @@
         const active = activeMidi.has(m);
         ctx.fillStyle = active ? whiteActiveGrad : whiteGrad;
         ctx.fillRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
-        ctx.strokeStyle = "rgba(18, 22, 32, 0.65)";
+        ctx.strokeStyle = pal.whiteKeyStroke;
         ctx.lineWidth = Math.max(1, dpr * 0.65);
         ctx.strokeRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
       }
@@ -1392,8 +2014,8 @@
       blackGrad.addColorStop(1, "#07080c");
 
       const blackActiveGrad = ctx.createLinearGradient(0, rollHeight, 0, rollHeight + blackH);
-      blackActiveGrad.addColorStop(0, "#5ef0c3");
-      blackActiveGrad.addColorStop(1, "#1ca880");
+      blackActiveGrad.addColorStop(0, pal.blackActiveTop);
+      blackActiveGrad.addColorStop(1, pal.blackActiveBot);
 
       for (let m = 21; m <= 108; m++) {
         const g = keyGeom.get(m);
@@ -2174,11 +2796,25 @@
       });
     }
 
+    const popoverMenus = [...document.querySelectorAll("details.popover-menu")];
+    for (const menu of popoverMenus) {
+      menu.addEventListener("toggle", () => {
+        if (!menu.open) return;
+        for (const other of popoverMenus) {
+          if (other !== menu) other.open = false;
+        }
+      });
+    }
     document.addEventListener("click", (ev) => {
-      const apiMenu = document.querySelector(".api-menu");
-      if (apiMenu?.open && !apiMenu.contains(ev.target)) {
-        apiMenu.open = false;
+      for (const menu of popoverMenus) {
+        if (menu.open && !menu.contains(ev.target)) {
+          menu.open = false;
+        }
       }
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      for (const menu of popoverMenus) menu.open = false;
     });
 
     el.seek.addEventListener("input", () => {

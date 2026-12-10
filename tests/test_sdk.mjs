@@ -303,6 +303,11 @@ test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與�
   assert.ok(html.includes("artistGrid"));
   assert.ok(html.includes("artistBar"));
   assert.ok(html.includes("laneX"));
+  assert.ok(html.includes("themeMenu"));
+  assert.ok(html.includes("java_music_demo:theme"));
+  for (const themeKey of ["obsidian", "ivory", "nordic", "sakura", "emerald"]) {
+    assert.ok(html.includes(`data-theme-choice="${themeKey}"`), `Missing theme option: ${themeKey}`);
+  }
   assert.ok(!html.includes("../sdk/"));
 });
 
