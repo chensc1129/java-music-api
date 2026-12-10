@@ -7,106 +7,280 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
-  <meta name="theme-color" content="#0b101b" />
+  <meta name="theme-color" content="#0a0b0f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Music 鋼琴" />
   <style>
     :root {
-      --bg: #0b101b;
-      --panel: #131b2e;
-      --panel-2: #19243c;
-      --border: #263455;
-      --text: #e9eefb;
-      --muted: #93a4c9;
-      --accent: #5b8cff;
-      --accent-2: #38d9a9;
+      --bg: #0a0b0f;
+      --surface: #12141c;
+      --surface-2: #181b25;
+      --surface-3: #202432;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #f3f1ec;
+      --muted: #8f96a8;
+      --gold: #e0b973;
+      --gold-deep: #c49547;
+      --gold-soft: rgba(224, 185, 115, 0.14);
+      --sky: #5e9eff;
+      --jade: #38d9a9;
+      --jade-soft: rgba(56, 217, 169, 0.13);
       --danger: #ff6b6b;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 9px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Noto Sans TC", Roboto, sans-serif;
     }
+
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { color-scheme: dark; }
+
     body {
       margin: 0;
-      background: radial-gradient(circle at top, #151f38 0%, var(--bg) 60%);
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(224, 185, 115, 0.11), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 85% 15%, rgba(94, 158, 255, 0.06), transparent 60%),
+        var(--bg);
       color: var(--text);
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
+
     .app {
-      max-width: 1200px;
+      max-width: 1280px;
       margin: 0 auto;
-      padding: 1.25rem;
+      padding: 1.25rem 1.35rem 1.75rem;
       display: grid;
-      grid-template-columns: 330px 1fr;
-      gap: 1rem;
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 1.15rem;
+      align-items: start;
     }
+
     .card {
-      background: var(--panel);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0.008) 100%), var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1rem;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+      border-radius: var(--radius-lg);
+      padding: 1.15rem;
+      box-shadow:
+        0 20px 48px rgba(0, 0, 0, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
+
+    /* Top Header */
     header.top {
       grid-column: 1 / -1;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
+      gap: 0.9rem;
+      padding: 0.95rem 1.25rem;
     }
-    h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.01em; }
-    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 0.2rem; }
-    .links { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-    .links a {
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      background: linear-gradient(145deg, #212432, #12141c);
+      border: 1px solid rgba(224, 185, 115, 0.32);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.22rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-top: 0.18rem;
+      line-height: 1.4;
+    }
+
+    .links {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .api-menu {
+      position: relative;
+    }
+    .api-menu summary {
+      list-style: none;
+      cursor: pointer;
+      user-select: none;
+      font-size: 0.8rem;
+      color: var(--muted);
+      padding: 0.42rem 0.75rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .api-menu summary::-webkit-details-marker { display: none; }
+    .api-menu summary:hover,
+    .api-menu[open] summary {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-3);
+    }
+    .api-popover {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 0.45rem);
+      z-index: 40;
+      min-width: 176px;
+      padding: 0.4rem;
+      border-radius: 12px;
+      background: #171a24;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .api-popover a {
       color: var(--text);
       text-decoration: none;
       font-size: 0.82rem;
-      padding: 0.35rem 0.65rem;
+      padding: 0.48rem 0.65rem;
       border-radius: 8px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
+      transition: background 0.14s ease, color 0.14s ease;
     }
-    .links a:hover { border-color: var(--accent); }
-    .install-btn {
-      font-size: 0.82rem;
-      padding: 0.38rem 0.75rem;
-      background: linear-gradient(135deg, #2b8a3e, #20c997);
-      border-color: transparent;
-      color: #071318;
-      font-weight: 700;
-    }
-    .badge {
-      font-size: 0.76rem;
-      color: var(--muted);
-      padding: 0.35rem 0.6rem;
-      border-radius: 999px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    .badge.active {
-      color: var(--accent-2);
-      border-color: rgba(56, 217, 169, 0.55);
-      background: rgba(56, 217, 169, 0.12);
+    .api-popover a:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--gold);
     }
 
+    /* Controls & Buttons */
+    input, select, button {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.5rem 0.72rem;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: rgba(224, 185, 115, 0.55);
+      box-shadow: 0 0 0 3px rgba(224, 185, 115, 0.12);
+    }
+    select {
+      cursor: pointer;
+    }
+    button {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      transition: transform 0.08s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+    }
+    button:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--surface-3);
+    }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.48; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #e7c482 0%, #c89849 100%);
+      border-color: rgba(255, 236, 198, 0.35);
+      color: #14110b;
+      font-weight: 700;
+      box-shadow: 0 6px 20px rgba(200, 152, 73, 0.28);
+    }
+    button.primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #efd093 0%, #d4a455 100%);
+      border-color: rgba(255, 240, 208, 0.5);
+      box-shadow: 0 8px 24px rgba(200, 152, 73, 0.38);
+    }
+
+    .pill-btn {
+      font-size: 0.8rem;
+      padding: 0.42rem 0.8rem;
+      border-radius: 999px;
+    }
+    .install-btn {
+      font-size: 0.8rem;
+      padding: 0.42rem 0.88rem;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #e7c482 0%, #c89849 100%);
+      border-color: transparent;
+      color: #14110b;
+      font-weight: 700;
+      box-shadow: 0 6px 18px rgba(200, 152, 73, 0.25);
+    }
+    .install-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, #f0d297 0%, #d6a656 100%);
+      border-color: transparent;
+    }
+
+    button.toggle.active {
+      background: var(--jade-soft);
+      border-color: rgba(56, 217, 169, 0.42);
+      color: var(--jade);
+      font-weight: 600;
+    }
+
+    .badge {
+      font-size: 0.74rem;
+      color: var(--muted);
+      padding: 0.34rem 0.68rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .badge.active {
+      color: var(--jade);
+      border-color: rgba(56, 217, 169, 0.36);
+      background: var(--jade-soft);
+    }
+    .badge.warn {
+      color: #ffd43b;
+      border-color: rgba(255, 212, 59, 0.42);
+      background: rgba(255, 212, 59, 0.12);
+    }
+
+    /* Sidebar Library */
     .sidebar {
       display: flex;
       flex-direction: column;
-      gap: 0.65rem;
-      max-height: 760px;
-      min-height: 0;
+      gap: 0.7rem;
+      height: 768px;
+      max-height: calc(100vh - 7.5rem);
+      min-height: 540px;
     }
     .browse-tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 0.3rem;
-      padding: 0.25rem;
-      background: #0d1424;
+      gap: 0.28rem;
+      padding: 0.26rem;
+      background: #0b0d13;
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 12px;
     }
     .browse-tab {
       border: 1px solid transparent;
@@ -114,9 +288,8 @@
       color: var(--muted);
       font-size: 0.84rem;
       font-weight: 600;
-      padding: 0.42rem 0.5rem;
-      border-radius: 7px;
-      transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+      padding: 0.46rem 0.55rem;
+      border-radius: 9px;
     }
     .browse-tab:hover:not(.active) {
       color: var(--text);
@@ -124,37 +297,37 @@
       border-color: transparent;
     }
     .browse-tab.active {
-      background: rgba(91, 140, 255, 0.18);
-      border-color: rgba(91, 140, 255, 0.45);
-      color: var(--text);
+      background: var(--gold-soft);
+      border-color: rgba(224, 185, 115, 0.38);
+      color: var(--gold);
     }
 
-    input, select, button {
-      font: inherit;
-      color: var(--text);
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.5rem 0.65rem;
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
     }
-    input:focus, select:focus { outline: none; border-color: var(--accent); }
-    button {
-      cursor: pointer;
-      transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+    .search-icon {
+      position: absolute;
+      left: 0.75rem;
+      color: var(--muted);
+      pointer-events: none;
+      width: 15px;
+      height: 15px;
+      opacity: 0.75;
     }
-    button:hover:not(:disabled) { border-color: var(--accent); }
-    button:active:not(:disabled) { transform: translateY(1px); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.primary {
-      background: linear-gradient(135deg, #4b7bec, #5b8cff);
-      border-color: transparent;
-      font-weight: 600;
+    .search-wrap input {
+      width: 100%;
+      padding-left: 2.15rem;
+      border-radius: 11px;
+      background: #0e1017;
+      font-size: 0.88rem;
     }
-    button.toggle.active {
-      background: rgba(56, 217, 169, 0.16);
-      border-color: var(--accent-2);
-      color: var(--accent-2);
-      font-weight: 600;
+    #category {
+      width: 100%;
+      border-radius: 11px;
+      background: #0e1017;
+      font-size: 0.86rem;
     }
 
     .song-list,
@@ -164,6 +337,8 @@
       overscroll-behavior: contain;
       scrollbar-width: none;
       -ms-overflow-style: none;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
     }
     .song-list::-webkit-scrollbar,
     .artist-grid::-webkit-scrollbar {
@@ -177,34 +352,65 @@
       min-height: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.35rem;
-      padding: 0.1rem 0 0.35rem;
+      gap: 0.38rem;
+      padding: 0.1rem 0 1.25rem;
     }
     .song-item {
+      position: relative;
       text-align: left;
       width: 100%;
-      padding: 0.58rem 0.75rem;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid rgba(255, 255, 255, 0.03);
-      border-radius: 10px;
+      padding: 0.65rem 0.82rem;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.035);
+      border-radius: 11px;
       display: flex;
       flex-direction: column;
+      align-items: flex-start;
       gap: 0.22rem;
     }
-    .song-item:hover { background: rgba(91, 140, 255, 0.1); border-color: rgba(91, 140, 255, 0.35); }
-    .song-item.active { background: rgba(91, 140, 255, 0.18); border-color: var(--accent); }
-    .song-title { font-weight: 600; font-size: 0.93rem; line-height: 1.3; }
-    .song-meta { font-size: 0.76rem; color: var(--muted); }
+    .song-item:hover {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(224, 185, 115, 0.25);
+    }
+    .song-item.active {
+      background: linear-gradient(90deg, rgba(224, 185, 115, 0.16) 0%, rgba(224, 185, 115, 0.05) 100%);
+      border-color: rgba(224, 185, 115, 0.45);
+      padding-left: 0.96rem;
+    }
+    .song-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 18%;
+      bottom: 18%;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--gold);
+    }
+    .song-item.active .song-title {
+      color: #f9e6be;
+    }
+    .song-title {
+      font-weight: 600;
+      font-size: 0.92rem;
+      line-height: 1.32;
+      color: var(--text);
+    }
+    .song-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
 
     .artist-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.45rem;
-      padding: 0.45rem 0.55rem;
-      background: rgba(91, 140, 255, 0.09);
-      border: 1px solid rgba(91, 140, 255, 0.28);
-      border-radius: 10px;
+      padding: 0.48rem 0.58rem;
+      background: var(--gold-soft);
+      border: 1px solid rgba(224, 185, 115, 0.34);
+      border-radius: 11px;
     }
     .artist-bar[hidden],
     .artist-grid[hidden],
@@ -218,20 +424,24 @@
       min-width: 0;
     }
     .artist-back-btn {
-      padding: 0.3rem 0.55rem;
-      font-size: 0.78rem;
+      padding: 0.3rem 0.58rem;
+      font-size: 0.76rem;
+      border-radius: 8px;
       white-space: nowrap;
+      background: rgba(10, 11, 15, 0.55);
     }
     .artist-active-name {
       font-weight: 700;
-      font-size: 0.88rem;
+      font-size: 0.87rem;
+      color: #f8e5be;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .artist-play-btn {
-      padding: 0.3rem 0.6rem;
+      padding: 0.32rem 0.68rem;
       font-size: 0.76rem;
+      border-radius: 8px;
       white-space: nowrap;
     }
 
@@ -241,50 +451,49 @@
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-content: start;
-      gap: 0.48rem;
-      padding: 0.1rem 0 0.35rem;
+      gap: 0.5rem;
+      padding: 0.1rem 0 1.25rem;
     }
     .artist-card {
       text-align: left;
-      padding: 0.62rem 0.65rem;
-      background: rgba(255, 255, 255, 0.028);
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      border-radius: 11px;
+      padding: 0.65rem 0.68rem;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
       display: flex;
       align-items: center;
-      gap: 0.55rem;
+      justify-content: flex-start;
+      gap: 0.58rem;
       min-width: 0;
     }
     .artist-card:hover {
-      background: rgba(91, 140, 255, 0.12);
-      border-color: rgba(91, 140, 255, 0.42);
-    }
-    .artist-card.active {
-      background: rgba(56, 217, 169, 0.14);
-      border-color: rgba(56, 217, 169, 0.5);
+      background: rgba(224, 185, 115, 0.09);
+      border-color: rgba(224, 185, 115, 0.36);
+      transform: translateY(-1px);
     }
     .artist-avatar {
-      width: 34px;
-      height: 34px;
+      width: 35px;
+      height: 35px;
       border-radius: 50%;
       flex-shrink: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 700;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       letter-spacing: 0.02em;
-      color: #f4f7ff;
+      color: #fdfbf7;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.28);
     }
     .artist-info {
       display: flex;
       flex-direction: column;
-      gap: 0.14rem;
+      gap: 0.12rem;
       min-width: 0;
     }
     .artist-name {
       font-weight: 600;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       color: var(--text);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -295,179 +504,342 @@
       color: var(--muted);
     }
 
+    /* Main Concert Stage */
     .stage {
       display: flex;
       flex-direction: column;
-      gap: 0.9rem;
+      gap: 1rem;
     }
     .now-playing {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      gap: 0.75rem;
+      gap: 0.8rem;
     }
-    .now-title { font-size: 1.15rem; font-weight: 700; }
-    .now-sub { color: var(--muted); font-size: 0.85rem; }
+    .now-info {
+      min-width: 0;
+      flex: 1 1 240px;
+    }
+    .now-title {
+      font-size: 1.38rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .now-sub {
+      color: var(--muted);
+      font-size: 0.83rem;
+      margin-top: 0.24rem;
+      line-height: 1.45;
+    }
+    .now-tools {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #versionSelect {
+      border-radius: 999px;
+      padding: 0.36rem 0.82rem;
+      font-size: 0.8rem;
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      max-width: 240px;
+    }
 
+    /* Piano Roll Frame */
     .canvas-wrap {
       position: relative;
-      background: #070b13;
-      border: 1px solid var(--border);
-      border-radius: 12px;
+      background: #07090e;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
       overflow: hidden;
+      box-shadow:
+        inset 0 2px 16px rgba(0, 0, 0, 0.65),
+        0 12px 30px rgba(0, 0, 0, 0.38);
     }
     canvas#roll {
       display: block;
       width: 100%;
-      height: 360px;
+      height: 376px;
       touch-action: none;
     }
     .hint {
       position: absolute;
       top: 10px;
       right: 12px;
-      font-size: 0.75rem;
-      color: rgba(233, 238, 251, 0.65);
-      background: rgba(11, 16, 27, 0.72);
-      padding: 0.25rem 0.55rem;
+      font-size: 0.72rem;
+      color: rgba(243, 241, 236, 0.62);
+      background: rgba(10, 11, 15, 0.72);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 0.24rem 0.6rem;
       border-radius: 999px;
       pointer-events: none;
     }
 
+    /* Transport & Custom Range Sliders */
     .transport {
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
+      gap: 0.85rem;
     }
     .progress-row {
       display: flex;
       align-items: center;
-      gap: 0.65rem;
+      gap: 0.75rem;
       font-variant-numeric: tabular-nums;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       color: var(--muted);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+    input[type="range"]:focus {
+      box-shadow: none;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(
+        to right,
+        var(--track-fill, var(--gold)) 0%,
+        var(--track-fill, var(--gold)) var(--pct, 0%),
+        rgba(255, 255, 255, 0.11) var(--pct, 0%),
+        rgba(255, 255, 255, 0.11) 100%
+      );
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #faf6ee;
+      border: 2px solid var(--track-fill, var(--gold));
+      margin-top: -4px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      transform: scale(1.14);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.11);
+    }
+    input[type="range"]::-moz-range-progress {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--track-fill, var(--gold));
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #faf6ee;
+      border: 2px solid var(--track-fill, var(--gold));
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
     }
     .progress-row input[type="range"] {
       flex: 1;
-      padding: 0;
-      accent-color: var(--accent);
+      --track-fill: var(--gold);
     }
-    .controls-row {
+
+    .controls-deck {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.55rem;
+      justify-content: space-between;
+      gap: 0.65rem;
+    }
+    .controls-main,
+    .controls-modes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .controls-main button {
+      border-radius: 999px;
+      padding: 0.52rem 0.95rem;
+      font-size: 0.86rem;
+    }
+    #btnPlay {
+      padding: 0.56rem 1.3rem;
+      font-size: 0.9rem;
+    }
+    .controls-modes button {
+      border-radius: 999px;
+      padding: 0.44rem 0.78rem;
+      font-size: 0.8rem;
+    }
+    .mixer-toggle-btn {
+      display: none;
+    }
+
+    /* Acoustic Mixer Rack */
+    .mixer-panel {
+      background: rgba(10, 11, 15, 0.48);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.85rem;
     }
     .sliders {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 0.75rem;
-      padding-top: 0.25rem;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.7rem;
     }
     .slider-box {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.5rem 0.7rem;
+      background: rgba(255, 255, 255, 0.022);
+      border: 1px solid rgba(255, 255, 255, 0.055);
+      border-radius: 11px;
+      padding: 0.58rem 0.78rem 0.68rem;
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
-      font-size: 0.8rem;
+      gap: 0.45rem;
+      font-size: 0.78rem;
     }
     .slider-head {
       display: flex;
       justify-content: space-between;
+      align-items: baseline;
       color: var(--muted);
     }
-    .slider-head strong { color: var(--text); }
+    .slider-head strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.8rem;
+    }
     .slider-box input[type="range"] {
       width: 100%;
-      padding: 0;
-      border: 0;
-      accent-color: var(--accent-2);
+      --track-fill: var(--jade);
     }
 
+    /* Dialogs */
     dialog {
       max-width: 460px;
       width: calc(100% - 2rem);
-      background: var(--panel);
+      background: #141722;
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1.25rem;
-      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 1.35rem;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
     }
     dialog::backdrop {
-      background: rgba(5, 8, 15, 0.75);
-      backdrop-filter: blur(4px);
+      background: rgba(5, 6, 10, 0.78);
+      backdrop-filter: blur(6px);
     }
-    dialog h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
-    dialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; }
+    dialog h2 { margin: 0 0 0.7rem; font-size: 1.12rem; letter-spacing: -0.01em; }
+    dialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; color: #d5d9e4; font-size: 0.9rem; }
     dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+
     .cache-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 0.55rem;
-      margin: 0.75rem 0;
+      margin: 0.85rem 0;
     }
     .cache-stat {
-      background: var(--panel-2);
+      background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.55rem 0.7rem;
-      font-size: 0.8rem;
+      border-radius: 12px;
+      padding: 0.6rem 0.75rem;
+      font-size: 0.78rem;
       display: flex;
       flex-direction: column;
-      gap: 0.2rem;
+      gap: 0.22rem;
     }
     .cache-stat span { color: var(--muted); }
     .cache-stat strong { font-size: 0.92rem; color: var(--text); }
     .cache-progress {
       width: 100%;
-      height: 8px;
+      height: 7px;
       border-radius: 999px;
-      background: var(--panel-2);
+      background: var(--surface-2);
       overflow: hidden;
       margin: 0.5rem 0 0.35rem;
     }
     .cache-progress-fill {
       height: 100%;
       width: 0%;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      background: linear-gradient(90deg, var(--gold), var(--jade));
       transition: width 0.2s ease;
     }
     .cache-actions {
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
-      margin-top: 0.75rem;
+      margin-top: 0.8rem;
     }
     button.danger {
-      border-color: rgba(255, 107, 107, 0.45);
+      border-color: rgba(255, 107, 107, 0.35);
       color: #ff9c9c;
     }
     button.danger:hover:not(:disabled) {
       border-color: var(--danger);
       background: rgba(255, 107, 107, 0.14);
     }
-    .badge.warn {
-      color: #ffd43b;
-      border-color: rgba(255, 212, 59, 0.5);
-      background: rgba(255, 212, 59, 0.12);
-    }
 
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       .app {
         grid-template-columns: 1fr;
-        padding: 0.75rem;
+        padding: 0.75rem 0.75rem 1.25rem;
+        gap: 0.85rem;
+      }
+      .card {
+        padding: 0.95rem;
+        border-radius: 15px;
       }
       main.stage { order: -1; }
-      aside.sidebar { max-height: 360px; }
-      canvas#roll { height: 240px; }
-      .controls-row button {
+      aside.sidebar {
+        height: 410px;
+        min-height: 320px;
+        max-height: 440px;
+      }
+      canvas#roll { height: 248px; }
+      .now-title { font-size: 1.18rem; }
+      .sliders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      header.top {
+        padding: 0.8rem 0.95rem;
+      }
+      .brand-mark { width: 36px; height: 36px; border-radius: 10px; }
+      h1 { font-size: 1.06rem; }
+      .controls-deck {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .controls-main {
+        justify-content: center;
+      }
+      .controls-modes {
+        justify-content: center;
+      }
+      .controls-main button {
         min-height: 40px;
-        padding: 0.5rem 0.75rem;
+        padding: 0.48rem 0.78rem;
+        font-size: 0.83rem;
+      }
+      .mixer-toggle-btn {
+        display: inline-flex;
+      }
+      .mixer-panel.mobile-collapsed {
+        display: none;
       }
     }
   </style>
@@ -475,19 +847,37 @@
 <body>
   <div class="app">
     <header class="top card">
-      <div>
-        <h1>Java Music API · MIDI 鋼琴播放演示</h1>
-        <div id="status" class="sub">正在連線讀取曲庫目錄...</div>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="4" width="19" height="16" rx="3" stroke="#e0b973" stroke-width="1.5"/>
+            <line x1="7.25" y1="4.5" x2="7.25" y2="19.5" stroke="rgba(243,241,236,0.28)" stroke-width="1"/>
+            <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="rgba(243,241,236,0.28)" stroke-width="1"/>
+            <line x1="16.75" y1="4.5" x2="16.75" y2="19.5" stroke="rgba(243,241,236,0.28)" stroke-width="1"/>
+            <rect x="5.7" y="4.5" width="3.1" height="9.2" rx="1" fill="#e0b973"/>
+            <rect x="10.45" y="4.5" width="3.1" height="9.2" rx="1" fill="#e0b973"/>
+            <rect x="15.2" y="4.5" width="3.1" height="9.2" rx="1" fill="#e0b973"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Java Music · 原聲平台鋼琴</h1>
+          <div id="status" class="sub">正在連線讀取曲庫目錄...</div>
+        </div>
       </div>
       <div class="links">
         <span id="offlineBadge" class="badge warn" hidden>📴 離線模式</span>
-        <button id="btnCache" type="button" style="font-size:0.82rem;padding:0.38rem 0.72rem;">💾 離線快取</button>
+        <button id="btnCache" class="pill-btn" type="button">💾 離線快取</button>
         <button id="btnInstall" class="install-btn" type="button">📲 安裝到手機</button>
         <span id="installedBadge" class="badge active" hidden>📱 已安裝模式</span>
-        <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
-        <a href="./api/v1/index.json" target="_blank">index.json</a>
-        <a href="./api/v1/categories.json" target="_blank">categories.json</a>
-        <a href="https://github.com/chensc1129/java-music-api/blob/main/api.md" target="_blank">API 文件</a>
+        <details class="api-menu">
+          <summary>API 端點 ▾</summary>
+          <div class="api-popover">
+            <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
+            <a href="./api/v1/index.json" target="_blank">index.json</a>
+            <a href="./api/v1/categories.json" target="_blank">categories.json</a>
+            <a href="https://github.com/chensc1129/java-music-api/blob/main/api.md" target="_blank">API 使用文件 ↗</a>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -496,7 +886,13 @@
         <button id="tabModeCategory" class="browse-tab active" type="button" role="tab" aria-selected="true">📂 分類選歌</button>
         <button id="tabModeArtist" class="browse-tab" type="button" role="tab" aria-selected="false">🎤 歌手模式</button>
       </div>
-      <input id="search" type="search" placeholder="搜尋歌名、歌手、分類或編曲者..." />
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M13.8 13.8L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <input id="search" type="search" placeholder="搜尋歌名、歌手、分類或編曲者..." />
+      </div>
       <select id="category" aria-label="選擇曲目分類">
         <option value="">全部分類</option>
       </select>
@@ -514,20 +910,20 @@
 
     <main class="card stage">
       <div class="now-playing">
-        <div>
+        <div class="now-info">
           <div id="nowTitle" class="now-title">請從左側選擇一首曲目</div>
-          <div id="nowSub" class="now-sub">採用 Yamaha C5 原聲平台鋼琴錄音取樣 + 毛氈動態低通濾波 + 高音等響度柔化調音</div>
+          <div id="nowSub" class="now-sub">Yamaha C5 原聲平台鋼琴取樣 · 毛氈動態濾波 · 音樂廳空間殘響</div>
         </div>
-        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <div class="now-tools">
           <span id="channelBadge" class="badge">🔊 媒體通道：待命</span>
           <span id="sampleBadge" class="badge">🎹 原聲取樣載入中...</span>
-          <select id="versionSelect" disabled></select>
+          <select id="versionSelect" aria-label="選擇編曲版本" disabled></select>
         </div>
       </div>
 
       <div class="canvas-wrap">
         <canvas id="roll"></canvas>
-        <div class="hint">可點擊下方鋼琴鍵盤即時試聽音色</div>
+        <div class="hint">點擊鍵盤即時試聽</div>
       </div>
 
       <div class="transport">
@@ -537,42 +933,49 @@
           <span id="timeTotal">0:00</span>
         </div>
 
-        <div class="controls-row">
-          <button id="btnPrev" disabled title="上一首">⏮ 上一首</button>
-          <button id="btnPlay" class="primary" disabled>▶ 播放</button>
-          <button id="btnPause" disabled>⏸ 暫停</button>
-          <button id="btnStop" disabled>⏹ 停止</button>
-          <button id="btnNext" disabled title="下一首">⏭ 下一首</button>
-          <button id="btnAutoMode" class="toggle active" type="button" title="切換播完後的自動播放行為">🔁 自動連播</button>
-          <button id="btnShuffle" class="toggle" type="button" title="開啟或關閉隨機播放">🔀 隨機播放：關</button>
-          <button id="btnRandomNow" disabled type="button" title="立即隨機挑選一首播放">🎲 隨機一首</button>
+        <div class="controls-deck">
+          <div class="controls-main">
+            <button id="btnPrev" disabled title="上一首">⏮ 上一首</button>
+            <button id="btnPlay" class="primary" disabled>▶ 播放</button>
+            <button id="btnPause" disabled>⏸ 暫停</button>
+            <button id="btnStop" disabled>⏹ 停止</button>
+            <button id="btnNext" disabled title="下一首">⏭ 下一首</button>
+          </div>
+          <div class="controls-modes">
+            <button id="btnAutoMode" class="toggle active" type="button" title="切換播完後的自動播放行為">🔁 自動連播</button>
+            <button id="btnShuffle" class="toggle" type="button" title="開啟或關閉隨機播放">🔀 隨機播放：關</button>
+            <button id="btnRandomNow" disabled type="button" title="立即隨機挑選一首播放">🎲 隨機一首</button>
+            <button id="btnToggleMixer" class="toggle mixer-toggle-btn" type="button" aria-expanded="false">🎛️ 音色調校</button>
+          </div>
         </div>
 
-        <div class="sliders">
-          <label class="slider-box">
-            <span class="slider-head"><span>播放速度</span><strong id="tempoVal">1.00x</strong></span>
-            <input id="tempo" type="range" min="0.5" max="1.5" step="0.05" value="1" />
-          </label>
-          <label class="slider-box">
-            <span class="slider-head"><span>移調 (半音)</span><strong id="transposeVal">0</strong></span>
-            <input id="transpose" type="range" min="-12" max="12" step="1" value="0" />
-          </label>
-          <label class="slider-box">
-            <span class="slider-head"><span>音色 (溫潤↔明亮)</span><strong id="toneVal">48%</strong></span>
-            <input id="tone" type="range" min="0" max="1" step="0.02" value="0.48" />
-          </label>
-          <label class="slider-box">
-            <span class="slider-head"><span>延音踏板</span><strong id="sustainVal">45%</strong></span>
-            <input id="sustain" type="range" min="0" max="1" step="0.05" value="0.45" />
-          </label>
-          <label class="slider-box">
-            <span class="slider-head"><span>音量</span><strong id="volumeVal">85%</strong></span>
-            <input id="volume" type="range" min="0" max="1.2" step="0.05" value="0.85" />
-          </label>
-          <label class="slider-box">
-            <span class="slider-head"><span>音樂廳殘響</span><strong id="reverbVal">22%</strong></span>
-            <input id="reverb" type="range" min="0" max="0.6" step="0.02" value="0.22" />
-          </label>
+        <div id="mixerPanel" class="mixer-panel mobile-collapsed">
+          <div class="sliders">
+            <label class="slider-box">
+              <span class="slider-head"><span>播放速度</span><strong id="tempoVal">1.00x</strong></span>
+              <input id="tempo" type="range" min="0.5" max="1.5" step="0.05" value="1" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>移調 (半音)</span><strong id="transposeVal">0</strong></span>
+              <input id="transpose" type="range" min="-12" max="12" step="1" value="0" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音色 (溫潤↔明亮)</span><strong id="toneVal">48%</strong></span>
+              <input id="tone" type="range" min="0" max="1" step="0.02" value="0.48" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>延音踏板</span><strong id="sustainVal">45%</strong></span>
+              <input id="sustain" type="range" min="0" max="1" step="0.05" value="0.45" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音量</span><strong id="volumeVal">85%</strong></span>
+              <input id="volume" type="range" min="0" max="1.2" step="0.05" value="0.85" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音樂廳殘響</span><strong id="reverbVal">22%</strong></span>
+              <input id="reverb" type="range" min="0" max="0.6" step="0.02" value="0.22" />
+            </label>
+          </div>
         </div>
       </div>
     </main>
@@ -822,7 +1225,16 @@
       return `${m}:${String(r).padStart(2, "0")}`;
     }
 
-    // Canvas 繪製即時瀑布流鋼琴捲簾 + 88 鍵盤
+    function syncRangeFill(inputEl) {
+      if (!inputEl) return;
+      const min = Number(inputEl.min || 0);
+      const max = Number(inputEl.max || 100);
+      const val = Number(inputEl.value || 0);
+      const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+      inputEl.style.setProperty("--pct", `${Math.max(0, Math.min(100, pct)).toFixed(2)}%`);
+    }
+
+    // Canvas 繪製即時瀑布流鋼琴捲簾 + 88 鍵立體鍵盤
     function drawLoop() {
       const canvas = el.roll;
       const dpr = window.devicePixelRatio || 1;
@@ -837,17 +1249,27 @@
       const ctx = canvas.getContext("2d");
       computeKeyGeom(w);
 
-      const kbHeight = Math.round(h * 0.23);
+      const kbHeight = Math.round(h * 0.24);
       const rollHeight = h - kbHeight;
       const windowMs = 2600; // 提前顯示 2.6 秒音符
       const pxPerMs = rollHeight / windowMs;
 
-      ctx.fillStyle = "#070b13";
-      ctx.fillRect(0, 0, w, h);
+      // 深邃音樂廳背景漸層
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, rollHeight);
+      bgGrad.addColorStop(0, "#07080d");
+      bgGrad.addColorStop(0.7, "#0b0e16");
+      bgGrad.addColorStop(1, "#111623");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, rollHeight);
+      ctx.fillStyle = "#080a0f";
+      ctx.fillRect(0, rollHeight, w, kbHeight);
 
-      // 垂直八度格線（對齊每個 C 鍵左緣）
-      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      // 垂直八度格線與細緻 C1..C7 八度標示
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
       ctx.lineWidth = Math.max(1, dpr * 0.75);
+      ctx.font = `${Math.round(9.5 * dpr)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+      ctx.fillStyle = "rgba(224, 185, 115, 0.34)";
+      ctx.textBaseline = "top";
       for (let m = 24; m <= 108; m += 12) {
         const g = keyGeom.get(m);
         if (g) {
@@ -855,6 +1277,10 @@
           ctx.moveTo(g.x, 0);
           ctx.lineTo(g.x, rollHeight);
           ctx.stroke();
+          if (m >= 36 && m <= 84 && w >= 420 * dpr) {
+            const octNum = Math.floor(m / 12) - 1;
+            ctx.fillText(`C${octNum}`, g.x + 3 * dpr, 7 * dpr);
+          }
         }
       }
 
@@ -864,7 +1290,7 @@
       const transpose = state.transpose;
       const activeMidi = new Set(manualKeys);
 
-      // 繪製掉落音符塊（裁切於鍵盤上緣，白鍵與黑鍵各自使用獨立不重疊音軌，並留出上下間距與外框）
+      // 繪製掉落音符塊（裁切於鍵盤上緣，白鍵與黑鍵各自使用獨立不重疊音軌）
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, w, rollHeight);
@@ -883,23 +1309,25 @@
         const yBottom = rollHeight - (n.startTimeMs - nowMs) * pxPerMs;
         const yTop = rollHeight - (endMs - nowMs) * pxPerMs;
         const rawH = Math.max(4 * dpr, yBottom - yTop);
-        // 連續同音符保留細微垂直間隙，避免首尾相連黏成一條
-        const vGap = Math.min(2 * dpr, rawH * 0.25);
+        const vGap = Math.min(2.2 * dpr, rawH * 0.25);
         const drawTop = yTop + vGap * 0.5;
         const drawH = Math.max(3.5 * dpr, rawH - vGap);
 
         const isActive = n.startTimeMs <= nowMs && endMs >= nowMs && state.status === "playing";
         if (isActive) activeMidi.add(midi);
 
-        const padX = Math.max(0.8 * dpr, g.laneW * 0.085);
+        const padX = Math.max(0.85 * dpr, g.laneW * 0.09);
         const drawX = g.laneX + padX;
         const drawW = Math.max(2 * dpr, g.laneW - padX * 2);
-        const radius = Math.min(3 * dpr, drawW * 0.4, drawH * 0.45);
+        const radius = Math.min(3.5 * dpr, drawW * 0.42, drawH * 0.45);
 
-        const hue = g.black ? 168 : 216;
-        const sat = g.black ? 82 : 88;
-        const light = isActive ? 68 : 48 + (n.velocity / 127) * 15;
-        ctx.fillStyle = `hsl(${hue}, ${sat}%, ${light}%)`;
+        const hue = g.black ? 164 : 214;
+        const sat = g.black ? 78 : 88;
+        const baseL = isActive ? 66 : 47 + (n.velocity / 127) * 14;
+        const barGrad = ctx.createLinearGradient(drawX, drawTop, drawX, drawTop + drawH);
+        barGrad.addColorStop(0, `hsl(${hue}, ${sat}%, ${Math.min(82, baseL + 10)}%)`);
+        barGrad.addColorStop(1, `hsl(${hue}, ${sat}%, ${Math.max(34, baseL - 7)}%)`);
+        ctx.fillStyle = barGrad;
 
         ctx.beginPath();
         if (typeof ctx.roundRect === "function") {
@@ -909,42 +1337,82 @@
         }
         ctx.fill();
 
-        ctx.strokeStyle = isActive ? "rgba(255, 255, 255, 0.55)" : "rgba(6, 10, 18, 0.82)";
+        ctx.strokeStyle = isActive ? "rgba(255, 248, 232, 0.72)" : "rgba(6, 8, 14, 0.85)";
         ctx.lineWidth = Math.max(1, dpr * 0.8);
         ctx.stroke();
+
+        // 正在發聲的音符在琴鍵交界處加上柔和光暈
+        if (isActive) {
+          const cx = drawX + drawW * 0.5;
+          const glowR = Math.max(10 * dpr, g.laneW * 1.4);
+          const glow = ctx.createRadialGradient(cx, rollHeight, 1, cx, rollHeight, glowR);
+          glow.addColorStop(0, g.black ? "rgba(56, 217, 169, 0.55)" : "rgba(224, 185, 115, 0.55)");
+          glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = glow;
+          ctx.fillRect(cx - glowR, rollHeight - glowR, glowR * 2, glowR);
+        }
       }
       ctx.restore();
 
-      // 鍵盤上緣分隔線
-      ctx.fillStyle = "rgba(148, 163, 184, 0.22)";
-      ctx.fillRect(0, rollHeight - Math.max(1, dpr * 0.75), w, Math.max(1, dpr * 0.75));
+      // 琴鍵絨布壓條（紅色／香檳金微暗壓條，還原真實平台鋼琴細節）
+      const railH = Math.max(2 * dpr, 2.5);
+      const railGrad = ctx.createLinearGradient(0, rollHeight - railH, 0, rollHeight);
+      railGrad.addColorStop(0, "rgba(224, 185, 115, 0.32)");
+      railGrad.addColorStop(1, "rgba(110, 32, 32, 0.65)");
+      ctx.fillStyle = railGrad;
+      ctx.fillRect(0, rollHeight - railH, w, railH);
 
-      // 繪製白鍵
+      // 繪製立體象牙白鍵
+      const whiteGrad = ctx.createLinearGradient(0, rollHeight, 0, h);
+      whiteGrad.addColorStop(0, "#e6e2d8");
+      whiteGrad.addColorStop(0.14, "#faf8f3");
+      whiteGrad.addColorStop(0.88, "#f0ece3");
+      whiteGrad.addColorStop(1, "#d5d0c4");
+
+      const whiteActiveGrad = ctx.createLinearGradient(0, rollHeight, 0, h);
+      whiteActiveGrad.addColorStop(0, "#70a8ff");
+      whiteActiveGrad.addColorStop(1, "#3b7ae8");
+
       for (let m = 21; m <= 108; m++) {
         const g = keyGeom.get(m);
         if (g.black) continue;
         const active = activeMidi.has(m);
-        ctx.fillStyle = active ? "#72a0ff" : "#eef2ff";
+        ctx.fillStyle = active ? whiteActiveGrad : whiteGrad;
         ctx.fillRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
-        ctx.strokeStyle = "#1b243b";
-        ctx.lineWidth = Math.max(1, dpr * 0.7);
+        ctx.strokeStyle = "rgba(18, 22, 32, 0.65)";
+        ctx.lineWidth = Math.max(1, dpr * 0.65);
         ctx.strokeRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
       }
-      // 繪製黑鍵（與黑鍵掉落音軌 1:1 精準對齊）
-      const blackH = kbHeight * 0.62;
+
+      // 繪製立體烏木黑鍵（與黑鍵掉落音軌 1:1 精準對齊）
+      const blackH = kbHeight * 0.61;
+      const blackGrad = ctx.createLinearGradient(0, rollHeight, 0, rollHeight + blackH);
+      blackGrad.addColorStop(0, "#242834");
+      blackGrad.addColorStop(0.78, "#101218");
+      blackGrad.addColorStop(1, "#07080c");
+
+      const blackActiveGrad = ctx.createLinearGradient(0, rollHeight, 0, rollHeight + blackH);
+      blackActiveGrad.addColorStop(0, "#5ef0c3");
+      blackActiveGrad.addColorStop(1, "#1ca880");
+
       for (let m = 21; m <= 108; m++) {
         const g = keyGeom.get(m);
         if (!g.black) continue;
         const active = activeMidi.has(m);
-        ctx.fillStyle = active ? "#38d9a9" : "#111827";
+        ctx.fillStyle = active ? blackActiveGrad : blackGrad;
         ctx.fillRect(g.x, rollHeight, g.w, blackH);
-        ctx.strokeStyle = "#060911";
+        if (!active && g.w > 3 * dpr) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+          ctx.fillRect(g.x + 1, rollHeight + blackH - Math.max(2, 3 * dpr), Math.max(1, g.w - 2), Math.max(1, 1.5 * dpr));
+        }
+        ctx.strokeStyle = "#05060a";
         ctx.lineWidth = Math.max(1, dpr * 0.75);
         ctx.strokeRect(g.x, rollHeight, g.w, blackH);
       }
 
       if (!isSeeking && state.durationMs > 0) {
         el.seek.value = String(Math.round((nowMs / state.durationMs) * 1000));
+        syncRangeFill(el.seek);
         el.timeCurrent.textContent = formatMs(nowMs);
       }
 
@@ -957,13 +1425,13 @@
       const dpr = window.devicePixelRatio || 1;
       const x = (ev.clientX - rect.left) * dpr;
       const y = (ev.clientY - rect.top) * dpr;
-      const kbHeight = Math.round(el.roll.height * 0.23);
+      const kbHeight = Math.round(el.roll.height * 0.24);
       const kbY = el.roll.height - kbHeight;
       if (y < kbY) return;
 
       let hitMidi = null;
       // 先檢查黑鍵（在上層）
-      if (y <= kbY + kbHeight * 0.62) {
+      if (y <= kbY + kbHeight * 0.61) {
         for (let m = 21; m <= 108; m++) {
           const g = keyGeom.get(m);
           if (g?.black && x >= g.x && x <= g.x + g.w) { hitMidi = m; break; }
@@ -1696,47 +2164,74 @@
 
     inspectCacheStatus();
 
+    const btnToggleMixer = document.getElementById("btnToggleMixer");
+    const mixerPanel = document.getElementById("mixerPanel");
+    if (btnToggleMixer && mixerPanel) {
+      btnToggleMixer.addEventListener("click", () => {
+        const collapsed = mixerPanel.classList.toggle("mobile-collapsed");
+        btnToggleMixer.classList.toggle("active", !collapsed);
+        btnToggleMixer.setAttribute("aria-expanded", String(!collapsed));
+      });
+    }
+
+    document.addEventListener("click", (ev) => {
+      const apiMenu = document.querySelector(".api-menu");
+      if (apiMenu?.open && !apiMenu.contains(ev.target)) {
+        apiMenu.open = false;
+      }
+    });
+
     el.seek.addEventListener("input", () => {
       isSeeking = true;
+      syncRangeFill(el.seek);
       const dur = player.getState().durationMs;
       el.timeCurrent.textContent = formatMs((Number(el.seek.value) / 1000) * dur);
     });
     el.seek.addEventListener("change", async () => {
       const dur = player.getState().durationMs;
       await player.seek((Number(el.seek.value) / 1000) * dur);
+      syncRangeFill(el.seek);
       isSeeking = false;
     });
 
     el.tempo.addEventListener("input", () => {
       const v = Number(el.tempo.value);
       el.tempoVal.textContent = `${v.toFixed(2)}x`;
+      syncRangeFill(el.tempo);
       player.setTempo(v);
     });
     el.transpose.addEventListener("input", () => {
       const v = Number(el.transpose.value);
       el.transposeVal.textContent = v > 0 ? `+${v}` : String(v);
+      syncRangeFill(el.transpose);
       player.setTranspose(v);
     });
     el.tone.addEventListener("input", () => {
       const v = Number(el.tone.value);
       el.toneVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.tone);
       player.setTone(v);
     });
     el.sustain.addEventListener("input", () => {
       const v = Number(el.sustain.value);
       el.sustainVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.sustain);
       player.setSustain(v);
     });
     el.volume.addEventListener("input", () => {
       const v = Number(el.volume.value);
       el.volumeVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.volume);
       player.setVolume(v);
     });
     el.reverb.addEventListener("input", () => {
       const v = Number(el.reverb.value);
       el.reverbVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.reverb);
       player.setReverb(v);
     });
+
+    [el.seek, el.tempo, el.transpose, el.tone, el.sustain, el.volume, el.reverb].forEach(syncRangeFill);
 
     function updateSampleBadge() {
       const p = player.synth.sampleProgress;
