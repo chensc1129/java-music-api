@@ -1292,6 +1292,7 @@
             <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
             <a href="./api/v1/index.json" target="_blank">index.json</a>
             <a href="./api/v1/categories.json" target="_blank">categories.json</a>
+            <a href="./api/v1/artists.json" target="_blank">artists.json</a>
             <a href="https://github.com/chensc1129/java-music-api/blob/main/api.md" target="_blank">API 使用文件 ↗</a>
           </div>
         </details>
@@ -1460,6 +1461,7 @@
       DEFAULT_BASE_URLS,
       DEFAULT_BINARY_URLS,
       LocalStorageCache,
+      OTHER_ARTIST_LABEL,
     } from "../sdk/music-api.js";
     import { MusicPlayer } from "../sdk/piano-player.js";
 
@@ -2173,17 +2175,19 @@
       return cachedSongs[nextIdx].id;
     }
 
+    let currentVersionIndex = 0;
+
     async function playNext({ random = shuffleEnabled } = {}) {
       const nextId = pickNextSongId({ random });
-      if (nextId) await selectSong(nextId, true);
+      if (nextId) await selectSong(nextId, true, { randomVersion: random });
     }
 
     async function playPrev() {
       if (!cachedSongs.length) return;
       while (playHistory.length > 0) {
-        const prevId = playHistory.pop();
-        if (prevId && prevId !== selectedSongId && cachedSongs.some((s) => s.id === prevId)) {
-          await selectSong(prevId, true, { recordHistory: false });
+        const prev = playHistory.pop();
+        if (prev?.id && prev.id !== selectedSongId && cachedSongs.some((s) => s.id === prev.id)) {
+          await selectSong(prev.id, true, { recordHistory: false, versionIndex: prev.verIdx });
           return;
         }
       }
@@ -2207,10 +2211,16 @@
     });
 
     let selectionToken = 0;
-    async function selectSong(id, autoPlay = false, { recordHistory = true } = {}) {
+    async function selectSong(
+      id,
+      autoPlay = false,
+      { recordHistory = true, randomVersion = false, versionIndex = null } = {}
+    ) {
       const token = ++selectionToken;
-      if (recordHistory && selectedSongId && selectedSongId !== id) {
-        playHistory.push(selectedSongId);
+      const isSameSong = selectedSongId === id;
+      const prevVerIdx = currentVersionIndex;
+      if (recordHistory && selectedSongId && !isSameSong) {
+        playHistory.push({ id: selectedSongId, verIdx: prevVerIdx });
         if (playHistory.length > 50) playHistory.shift();
       }
       selectedSongId = id;
@@ -2228,8 +2238,21 @@
           opt.textContent = `${v.name} (${v.noteCount} 音符 · ${formatMs(v.durationMs)})`;
           el.versionSelect.appendChild(opt);
         });
+
+        const verCount = currentSongDetail.versions.length;
+        let targetVerIdx = 0;
+        if (typeof versionIndex === "number" && versionIndex >= 0 && versionIndex < verCount) {
+          targetVerIdx = versionIndex;
+        } else if (randomVersion && verCount > 1) {
+          targetVerIdx = Math.floor(Math.random() * verCount);
+          if (isSameSong && targetVerIdx === prevVerIdx) {
+            targetVerIdx = (targetVerIdx + 1 + Math.floor(Math.random() * (verCount - 1))) % verCount;
+          }
+        }
+
+        el.versionSelect.value = String(targetVerIdx);
         el.versionSelect.disabled = false;
-        loadVersion(0, autoPlay);
+        loadVersion(targetVerIdx, autoPlay);
       } catch (err) {
         if (token === selectionToken) {
           el.nowTitle.textContent = "載入曲目失敗";
@@ -2245,6 +2268,8 @@
 
     function loadVersion(verIdx, autoPlay = false) {
       if (!currentSongDetail) return;
+      currentVersionIndex = verIdx;
+      el.versionSelect.value = String(verIdx);
       const state = player.load(currentSongDetail, verIdx, { keepMediaChannel: autoPlay });
       el.nowTitle.textContent = currentSongDetail.title;
       el.nowSub.textContent =
@@ -2255,55 +2280,8 @@
       if (autoPlay) player.play();
     }
 
-    // 歌手選擇模式：自動辨識曲庫中的歌手分類與「歌手_歌名」曲目（新增曲庫時自動生效）
-    const GENRE_CATEGORIES = new Set([
-      "現代流行",
-      "現代抒情",
-      "動漫 OST",
-      "古典經典",
-      "爵士與散拍",
-      "遊戲 OST",
-      "推薦歌單",
-      "某人的珍藏",
-      "日文快速",
-      "電音流行",
-      "meme",
-      "With AI",
-      "Undertale",
-      "KPop Demon Hunters",
-    ]);
-    const SUFFIX_ARTIST_TITLES = new Map([
-      ["Blinding Lights_The Weeknd", "The Weeknd"],
-    ]);
-    const OTHER_ARTIST_LABEL = "其他 / 合輯";
+    // 歌手選擇模式：直接讀取 /api/v1/artists.json（離線／二進位降級時由 SDK 自動推導）
     const AVATAR_HUES = [212, 174, 196, 36, 152, 24, 224, 184];
-
-    function extractSongArtists(song) {
-      const artists = [];
-      for (const cat of song.categories ?? []) {
-        if (!GENRE_CATEGORIES.has(cat)) artists.push(cat);
-      }
-      if (artists.length > 0) return artists;
-
-      if (SUFFIX_ARTIST_TITLES.has(song.title)) {
-        return [SUFFIX_ARTIST_TITLES.get(song.title)];
-      }
-      const under = song.title.split("_");
-      if (under.length === 2) {
-        const candidate = under[0].trim();
-        if (candidate.length >= 2 && candidate.length <= 28 && !/theme song/i.test(candidate)) {
-          return [candidate];
-        }
-      }
-      const dash = song.title.split(" - ");
-      if (dash.length === 2) {
-        const candidate = dash[0].trim();
-        if (candidate.length >= 2 && candidate.length <= 28) {
-          return [candidate];
-        }
-      }
-      return [];
-    }
 
     function artistAvatarStyle(name) {
       let hash = 0;
@@ -2333,30 +2311,20 @@
     let cachedSongs = [];
 
     async function rebuildArtistDirectory() {
-      const index = await api.getIndex();
+      const [index, artists] = await Promise.all([api.getIndex(), api.getArtists()]);
       allIndexSongs = index.songs ?? [];
-      const artistMap = new Map();
-      const otherSongs = [];
+      const songById = new Map(allIndexSongs.map((s) => [s.id, s]));
 
-      for (const song of allIndexSongs) {
-        const artists = extractSongArtists(song);
-        if (artists.length === 0) {
-          otherSongs.push(song);
-          continue;
-        }
-        for (const artistName of artists) {
-          if (!artistMap.has(artistName)) artistMap.set(artistName, []);
-          artistMap.get(artistName).push(song);
-        }
-      }
+      artistDirectory = (artists ?? []).map((entry) => ({
+        name: entry.name,
+        isOther: Boolean(entry.isOther),
+        songs: (entry.songs ?? []).map((s) => songById.get(s.id) ?? {
+          ...s,
+          categories: s.categories ?? [],
+          versions: s.versions ?? [],
+        }),
+      }));
 
-      artistDirectory = [...artistMap.entries()]
-        .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "zh-Hant"))
-        .map(([name, songs]) => ({ name, songs, isOther: false }));
-
-      if (otherSongs.length > 0) {
-        artistDirectory.push({ name: OTHER_ARTIST_LABEL, songs: otherSongs, isOther: true });
-      }
       if (selectedArtist && !artistDirectory.some((a) => a.name === selectedArtist)) {
         selectedArtist = null;
       }
@@ -2541,7 +2509,7 @@
       const target = shuffleEnabled
         ? cachedSongs[Math.floor(Math.random() * cachedSongs.length)]
         : cachedSongs[0];
-      if (target) selectSong(target.id, true);
+      if (target) selectSong(target.id, true, { randomVersion: shuffleEnabled });
     });
     el.search.addEventListener("input", renderSongList);
     el.category.addEventListener("change", renderSongList);
@@ -2692,6 +2660,7 @@
           "./api/v1/manifest.json",
           "./api/v1/index.json",
           "./api/v1/categories.json",
+          "./api/v1/artists.json",
         ];
         for (let i = 0; i < coreFiles.length; i++) {
           el.cacheProgressText.textContent = `正在快取曲庫索引 (${i + 1}/${coreFiles.length})...`;

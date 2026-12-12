@@ -67,6 +67,7 @@ jobs:
             "gh-pages/api/v1/manifest.json" \
             "gh-pages/api/v1/index.json" \
             "gh-pages/api/v1/categories.json" \
+            "gh-pages/api/v1/artists.json" \
             "gh-pages/index.html" \
             "gh-pages/manifest.webmanifest" \
             "gh-pages/keepalive.mp3" \

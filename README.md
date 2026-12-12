@@ -30,6 +30,7 @@
 | **Manifest** | 版本、SHA-256 與曲目統計 | `https://chensc1129.github.io/java-music-api/api/v1/manifest.json` |
 | **曲庫索引** | 全部分類與 284 首歌之中繼資料（約 79 KB，不含音符） | `https://chensc1129.github.io/java-music-api/api/v1/index.json` |
 | **分類列表** | 依分類整理各分類底下曲目 | `https://chensc1129.github.io/java-music-api/api/v1/categories.json` |
+| **歌手列表** | 依歌手整理各歌手曲目目錄（對應歌手模式） | `https://chensc1129.github.io/java-music-api/api/v1/artists.json` |
 | **單曲詳情** | 按需抓取指定歌曲完整版本與音符序列 | `https://chensc1129.github.io/java-music-api/api/v1/songs/{id}.json` |
 
 > **快取提示**：jsDelivr 的分支路徑（`@gh-pages` / `@main`）會對分支與 Commit 對應關係快取最長 12 小時；若需要上傳後立即取得最新曲庫，請直接使用上方的 **GitHub Pages** 端點（或 `https://raw.githubusercontent.com/chensc1129/java-music-api/gh-pages/api/v1/...`）。

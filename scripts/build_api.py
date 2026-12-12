@@ -6,6 +6,7 @@ Outputs:
   <out>/api/v1/manifest.json
   <out>/api/v1/index.json
   <out>/api/v1/categories.json
+  <out>/api/v1/artists.json
   <out>/api/v1/songs/<id>.json
 
 With --with-site, also copies sdk/, songs_java.bin.gz, and writes an
@@ -29,6 +30,27 @@ API_VERSION = "1.0.0"
 TICK_MS = 50
 TPS = 20
 
+GENRE_CATEGORIES = {
+    "現代流行",
+    "現代抒情",
+    "動漫 OST",
+    "古典經典",
+    "爵士與散拍",
+    "遊戲 OST",
+    "推薦歌單",
+    "某人的珍藏",
+    "日文快速",
+    "電音流行",
+    "meme",
+    "With AI",
+    "Undertale",
+    "KPop Demon Hunters",
+}
+SUFFIX_ARTIST_TITLES = {
+    "Blinding Lights_The Weeknd": "The Weeknd",
+}
+OTHER_ARTIST_LABEL = "其他 / 合輯"
+
 
 def read_varint(buf: bytes, pos: int) -> tuple[int, int]:
     result = 0
@@ -51,6 +73,41 @@ def make_song_id(title: str) -> str:
         ascii_part = ascii_part[:40].strip("-")
         return f"{ascii_part}-{digest}"
     return f"song-{digest}"
+
+
+def make_artist_id(name: str) -> str:
+    if name == OTHER_ARTIST_LABEL:
+        return "other"
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+    ascii_part = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if ascii_part:
+        ascii_part = ascii_part[:40].strip("-")
+        return f"{ascii_part}-{digest}"
+    return f"artist-{digest}"
+
+
+def extract_song_artists(song: dict) -> list[str]:
+    artists = [cat for cat in song.get("categories", []) if cat not in GENRE_CATEGORIES]
+    if artists:
+        return artists
+
+    title = song.get("title", "")
+    if title in SUFFIX_ARTIST_TITLES:
+        return [SUFFIX_ARTIST_TITLES[title]]
+
+    under = title.split("_")
+    if len(under) == 2:
+        candidate = under[0].strip()
+        if 2 <= len(candidate) <= 28 and not re.search(r"theme song", candidate, re.I):
+            return [candidate]
+
+    dash = title.split(" - ")
+    if len(dash) == 2:
+        candidate = dash[0].strip()
+        if 2 <= len(candidate) <= 28:
+            return [candidate]
+
+    return []
 
 
 def parse_bin_gz(input_path: Path) -> tuple[str, list[str], list[dict]]:
@@ -183,6 +240,7 @@ SITE_HTML = """<!doctype html>
     <li><a href="./api/v1/manifest.json"><code>./api/v1/manifest.json</code></a> — 版本與統計資訊</li>
     <li><a href="./api/v1/index.json"><code>./api/v1/index.json</code></a> — 全部曲目與分類目錄（無音符資料）</li>
     <li><a href="./api/v1/categories.json"><code>./api/v1/categories.json</code></a> — 依分類整理之曲目列表</li>
+    <li><a href="./api/v1/artists.json"><code>./api/v1/artists.json</code></a> — 依歌手整理之曲目列表</li>
     <li><code>./api/v1/songs/{id}.json</code> — 單首曲目完整版本與音符序列</li>
   </ul>
   <h2>快速查詢測試（使用 <code>./sdk/music-api.js</code>）</h2>
@@ -262,6 +320,8 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
 
     index_songs = []
     cat_map: dict[str, list[dict]] = {c: [] for c in categories}
+    artist_map: dict[str, list[dict]] = {}
+    other_artist_songs: list[dict] = []
 
     for song in songs:
         song_path = f"api/v1/songs/{song['id']}.json"
@@ -302,16 +362,56 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
             }
         )
 
+        song_summary = {
+            "id": song["id"],
+            "index": song["index"],
+            "title": song["title"],
+            "path": song_path,
+            "versionCount": len(song["versions"]),
+        }
+
         for cat_name in song["categories"]:
-            cat_map.setdefault(cat_name, []).append(
-                {
-                    "id": song["id"],
-                    "index": song["index"],
-                    "title": song["title"],
-                    "path": song_path,
-                    "versionCount": len(song["versions"]),
-                }
-            )
+            cat_map.setdefault(cat_name, []).append(song_summary)
+
+        song_artists = extract_song_artists(song)
+        artist_song_entry = {
+            "id": song["id"],
+            "index": song["index"],
+            "title": song["title"],
+            "categories": song["categories"],
+            "path": song_path,
+            "versionCount": len(song["versions"]),
+        }
+        if not song_artists:
+            other_artist_songs.append(artist_song_entry)
+        else:
+            for artist_name in song_artists:
+                artist_map.setdefault(artist_name, []).append(artist_song_entry)
+
+    sorted_artists = sorted(artist_map.items(), key=lambda kv: (-len(kv[1]), kv[0].casefold(), kv[0]))
+    named_artist_count = len(sorted_artists)
+    artists_list = [
+        {
+            "index": i,
+            "id": make_artist_id(name),
+            "name": name,
+            "isOther": False,
+            "songCount": len(song_items),
+            "songs": song_items,
+        }
+        for i, (name, song_items) in enumerate(sorted_artists)
+    ]
+    if other_artist_songs:
+        artists_list.append(
+            {
+                "index": len(artists_list),
+                "id": "other",
+                "name": OTHER_ARTIST_LABEL,
+                "isOther": True,
+                "songCount": len(other_artist_songs),
+                "songs": other_artist_songs,
+            }
+        )
 
     manifest = {
         "apiVersion": API_VERSION,
@@ -325,11 +425,13 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
             "songs": len(songs),
             "versions": total_versions,
             "notes": total_notes,
+            "artists": named_artist_count,
         },
         "endpoints": {
             "manifest": "api/v1/manifest.json",
             "index": "api/v1/index.json",
             "categories": "api/v1/categories.json",
+            "artists": "api/v1/artists.json",
             "songTemplate": "api/v1/songs/{id}.json",
         },
     }
@@ -360,6 +462,15 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
                 }
                 for i, name in enumerate(categories)
             ],
+        },
+    )
+    write_json(
+        api_dir / "artists.json",
+        {
+            "apiVersion": API_VERSION,
+            "sourceSha256": source_sha256,
+            "artistCount": named_artist_count,
+            "artists": artists_list,
         },
     )
 

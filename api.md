@@ -11,6 +11,7 @@
   - [2.1 `GET /api/v1/manifest.json` — 版本與曲庫統計](#21-get-apiv1manifestjson--版本與曲庫統計)
   - [2.2 `GET /api/v1/index.json` — 全部曲目與分類目錄](#22-get-apiv1indexjson--全部曲目與分類目錄)
   - [2.3 `GET /api/v1/categories.json` — 依分類整理曲目](#23-get-apiv1categoriesjson--依分類整理曲目)
+  - [2.3.1 `GET /api/v1/artists.json` — 依歌手整理曲目](#231-get-apiv1artistsjson--依歌手整理曲目)
   - [2.4 `GET /api/v1/songs/{id}.json` — 單首曲目完整音符](#24-get-apiv1songsidjson--單首曲目完整音符)
   - [2.5 `GET /songs_java.bin.gz` — 原始 GZIP 二進位曲庫](#25-get-songs_javabingz--原始-gzip-二進位曲庫)
   - [2.6 GitHub Commits API — 檢查 `main` 最新版本](#26-github-commits-api--檢查-main-最新版本)
@@ -19,6 +20,7 @@
   - [3.2 `api.getManifest(options?)`](#32-apigetmanifestoptions)
   - [3.3 `api.getIndex(options?)`](#33-apigetindexoptions)
   - [3.4 `api.getCategories(options?)`](#34-apigetcategoriesoptions)
+  - [3.4.1 `api.getArtists(options?)`](#341-apigetartistsoptions)
   - [3.5 `api.listSongs(options?)`](#35-apilistsongsoptions)
   - [3.6 `api.searchSongs(query, options?)`](#36-apisearchsongsquery-options)
   - [3.7 `api.getSong(idOrTitleOrIndex, options?)`](#37-apigetsongidortitleorindex-options)
@@ -70,7 +72,7 @@ const manifest = await res.json();
 ```json
 {
   "apiVersion": "1.0.0",
-  "generatedAt": "2026-12-10T17:19:09Z",
+  "generatedAt": "2026-12-12T08:28:13Z",
   "sourceFile": "songs_java.bin.gz",
   "sourceSha256": "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   "tickMs": 50,
@@ -79,12 +81,14 @@ const manifest = await res.json();
     "categories": 29,
     "songs": 284,
     "versions": 406,
-    "notes": 911825
+    "notes": 911825,
+    "artists": 28
   },
   "endpoints": {
     "manifest": "api/v1/manifest.json",
     "index": "api/v1/index.json",
     "categories": "api/v1/categories.json",
+    "artists": "api/v1/artists.json",
     "songTemplate": "api/v1/songs/{id}.json"
   }
 }
@@ -212,6 +216,62 @@ const data = await res.json();
           "title": "All Falls Down",
           "path": "api/v1/songs/all-falls-down-0aa87053.json",
           "versionCount": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+### 2.3.1 `GET /api/v1/artists.json` — 依歌手整理曲目
+
+自動辨識曲庫中的歌手分類與「歌手_歌名」曲目並依曲目數排序（未歸屬歌手統一收錄於 `其他 / 合輯`），直接對應線上播放器的「歌手模式」。
+
+**調用方式：**
+
+```bash
+curl -s https://chensc1129.github.io/java-music-api/api/v1/artists.json
+```
+
+```javascript
+const res = await fetch(
+  "https://chensc1129.github.io/java-music-api/api/v1/artists.json"
+);
+const data = await res.json();
+```
+
+**返回內容（`200 OK`, `application/json`）：**
+
+```json
+{
+  "apiVersion": "1.0.0",
+  "sourceSha256": "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
+  "artistCount": 28,
+  "artists": [
+    {
+      "index": 0,
+      "id": "artist-31d9e903",
+      "name": "五月天",
+      "isOther": false,
+      "songCount": 27,
+      "songs": [
+        {
+          "id": "song-bc44378f",
+          "index": 136,
+          "title": "一千個世紀",
+          "categories": ["五月天"],
+          "path": "api/v1/songs/song-bc44378f.json",
+          "versionCount": 1
+        },
+        {
+          "id": "song-a5c6e9ec",
+          "index": 143,
+          "title": "乾杯",
+          "categories": ["五月天"],
+          "path": "api/v1/songs/song-a5c6e9ec.json",
+          "versionCount": 2
         }
       ]
     }
@@ -374,7 +434,7 @@ const manifest = await api.getManifest();
 ```javascript
 {
   apiVersion: "1.0.0",
-  generatedAt: "2026-12-10T17:19:09Z",
+  generatedAt: "2026-12-12T08:28:13Z",
   sourceFile: "songs_java.bin.gz",
   sourceSha256: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   tickMs: 50,
@@ -468,15 +528,52 @@ const categories = await api.getCategories();
 
 ---
 
+### 3.4.1 `api.getArtists(options?)`
+
+取得歌手陣列及每位歌手底下的曲目摘要（優先讀取 `/api/v1/artists.json`，離線或 `binary` 降級模式時自動由索引推導）。
+
+**調用方式：**
+
+```javascript
+const artists = await api.getArtists();
+```
+
+**返回內容（`Promise<ArtistSummary[]>`）：**
+
+```javascript
+[
+  {
+    index: 0,
+    id: "artist-31d9e903",
+    name: "五月天",
+    isOther: false,
+    songCount: 27,
+    songs: [
+      {
+        id: "song-bc44378f",
+        index: 136,
+        title: "一千個世紀",
+        categories: ["五月天"],
+        path: "api/v1/songs/song-bc44378f.json",
+        versionCount: 1
+      }
+    ]
+  }
+]
+```
+
+---
+
 ### 3.5 `api.listSongs(options?)`
 
-依分類、關鍵字與分頁條件過濾曲目清單。
+依分類、歌手、關鍵字與分頁條件過濾曲目清單。
 
 **調用方式：**
 
 ```javascript
 const songs = await api.listSongs({
   category: "周杰倫", // 可選：精確比對分類（不分大小寫）
+  artist: "周杰倫",   // 可選：依歌手名稱篩選（傳入 "other" 或 "其他 / 合輯" 可篩選未歸屬曲目）
   query: "晴",        // 可選：關鍵字（比對歌名、ID、分類、版本名）
   offset: 0,          // 可選：起始筆數，預設 0
   limit: 10,          // 可選：最多回傳筆數
@@ -651,7 +748,7 @@ if (update.updated) {
   latestSha: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
   manifest: {
     apiVersion: "1.0.0",
-    generatedAt: "2026-12-10T17:19:09Z",
+    generatedAt: "2026-12-12T08:28:13Z",
     sourceFile: "songs_java.bin.gz",
     sourceSha256: "88b68a3be5b2b3d9f3a8b7091032fca2f1b38f131c04c6fd7e978a63f7eb0d88",
     tickMs: 50,

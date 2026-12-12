@@ -24,6 +24,114 @@ export const DEFAULT_COMMIT_API_URL =
 
 export const TICK_MS = 50;
 
+export const OTHER_ARTIST_LABEL = "其他 / 合輯";
+
+const GENRE_CATEGORIES = new Set([
+  "現代流行",
+  "現代抒情",
+  "動漫 OST",
+  "古典經典",
+  "爵士與散拍",
+  "遊戲 OST",
+  "推薦歌單",
+  "某人的珍藏",
+  "日文快速",
+  "電音流行",
+  "meme",
+  "With AI",
+  "Undertale",
+  "KPop Demon Hunters",
+]);
+
+const SUFFIX_ARTIST_TITLES = new Map([
+  ["Blinding Lights_The Weeknd", "The Weeknd"],
+]);
+
+/**
+ * 從曲目分類與曲名中萃取出歌手名稱清單（與 api/v1/artists.json 規則一致）
+ */
+export function extractSongArtists(song) {
+  const artists = [];
+  for (const cat of song?.categories ?? []) {
+    if (!GENRE_CATEGORIES.has(cat)) artists.push(cat);
+  }
+  if (artists.length > 0) return artists;
+
+  const title = song?.title ?? "";
+  if (SUFFIX_ARTIST_TITLES.has(title)) {
+    return [SUFFIX_ARTIST_TITLES.get(title)];
+  }
+  const under = title.split("_");
+  if (under.length === 2) {
+    const candidate = under[0].trim();
+    if (candidate.length >= 2 && candidate.length <= 28 && !/theme song/i.test(candidate)) {
+      return [candidate];
+    }
+  }
+  const dash = title.split(" - ");
+  if (dash.length === 2) {
+    const candidate = dash[0].trim();
+    if (candidate.length >= 2 && candidate.length <= 28) {
+      return [candidate];
+    }
+  }
+  return [];
+}
+
+function buildArtistsFromSongs(songs) {
+  const artistMap = new Map();
+  const otherSongs = [];
+
+  for (const song of songs) {
+    const entry = {
+      id: song.id,
+      index: song.index,
+      title: song.title,
+      categories: [...(song.categories ?? [])],
+      path: song.path,
+      versionCount: song.versions?.length ?? 0,
+    };
+    const names = extractSongArtists(song);
+    if (names.length === 0) {
+      otherSongs.push(entry);
+    } else {
+      for (const name of names) {
+        if (!artistMap.has(name)) artistMap.set(name, []);
+        artistMap.get(name).push(entry);
+      }
+    }
+  }
+
+  const sorted = [...artistMap.entries()].sort(
+    (a, b) =>
+      b[1].length - a[1].length ||
+      a[0].toLowerCase().localeCompare(b[0].toLowerCase()) ||
+      a[0].localeCompare(b[0])
+  );
+
+  const artists = sorted.map(([name, items], idx) => ({
+    index: idx,
+    id: `artist-${idx}`,
+    name,
+    isOther: false,
+    songCount: items.length,
+    songs: items,
+  }));
+
+  if (otherSongs.length > 0) {
+    artists.push({
+      index: artists.length,
+      id: "other",
+      name: OTHER_ARTIST_LABEL,
+      isOther: true,
+      songCount: otherSongs.length,
+      songs: otherSongs,
+    });
+  }
+
+  return artists;
+}
+
 /**
  * 記憶體快取實作（預設）
  */
@@ -460,9 +568,25 @@ export class MusicApiClient {
   }
 
   /**
-   * 僅讀取：條件列舉曲目（支援分類篩選、關鍵字與分頁）
+   * 僅讀取：取得所有歌手清單與各自包含的曲目列表
    */
-  async listSongs({ category, query, offset = 0, limit, forceRefresh = false, signal } = {}) {
+  async getArtists(options = {}) {
+    if (this.mode !== "binary") {
+      try {
+        const res = await this._requestJson("api/v1/artists.json", options);
+        return res.artists;
+      } catch (err) {
+        if (this.mode === "json") throw err;
+      }
+    }
+    const index = await this.getIndex(options);
+    return buildArtistsFromSongs(index.songs);
+  }
+
+  /**
+   * 僅讀取：條件列舉曲目（支援分類篩選、歌手篩選、關鍵字與分頁）
+   */
+  async listSongs({ category, artist, query, offset = 0, limit, forceRefresh = false, signal } = {}) {
     const index = await this.getIndex({ forceRefresh, signal });
     let items = index.songs;
 
@@ -471,6 +595,17 @@ export class MusicApiClient {
       items = items.filter((s) =>
         s.categories.some((c) => c.toLowerCase() === catLower)
       );
+    }
+
+    if (artist) {
+      const artistLower = String(artist).trim().toLowerCase();
+      items = items.filter((s) => {
+        const names = extractSongArtists(s);
+        if (artistLower === OTHER_ARTIST_LABEL.toLowerCase() || artistLower === "other") {
+          return names.length === 0;
+        }
+        return names.some((n) => n.toLowerCase() === artistLower);
+      });
     }
 
     if (query && String(query).trim() !== "") {
@@ -625,6 +760,7 @@ export class MusicApiClient {
       versions += s.versions.length;
       for (const v of s.versions) notes += v.noteCount;
     }
+    const namedArtists = buildArtistsFromSongs(lib.songs).filter((a) => !a.isOther).length;
     return {
       apiVersion: lib.apiVersion,
       sourceFile: "songs_java.bin.gz",
@@ -636,6 +772,7 @@ export class MusicApiClient {
         songs: lib.songs.length,
         versions,
         notes,
+        artists: namedArtists,
       },
       fallbackMode: "binary",
     };

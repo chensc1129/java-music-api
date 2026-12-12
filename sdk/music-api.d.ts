@@ -2,6 +2,9 @@ export const DEFAULT_BASE_URLS: readonly string[];
 export const DEFAULT_BINARY_URLS: readonly string[];
 export const DEFAULT_COMMIT_API_URL: string;
 export const TICK_MS: number;
+export const OTHER_ARTIST_LABEL: string;
+
+export function extractSongArtists(song: { title?: string; categories?: string[] }): string[];
 
 export interface CacheEntry<T = unknown> {
   data: T;
@@ -92,6 +95,22 @@ export interface CategorySummary {
   }>;
 }
 
+export interface ArtistSummary {
+  index: number;
+  id: string;
+  name: string;
+  isOther: boolean;
+  songCount: number;
+  songs: Array<{
+    id: string;
+    index: number;
+    title: string;
+    categories: string[];
+    path: string;
+    versionCount: number;
+  }>;
+}
+
 export interface ApiManifest {
   apiVersion: string;
   generatedAt?: string;
@@ -104,11 +123,13 @@ export interface ApiManifest {
     songs: number;
     versions: number;
     notes: number;
+    artists?: number;
   };
   endpoints?: {
     manifest: string;
     index: string;
     categories: string;
+    artists?: string;
     songTemplate: string;
   };
   fallbackMode?: "binary";
@@ -134,6 +155,7 @@ export interface SongRequestOptions extends RequestOptions {
 
 export interface ListSongsOptions extends RequestOptions {
   category?: string;
+  artist?: string;
   query?: string;
   offset?: number;
   limit?: number;
@@ -167,6 +189,7 @@ export class MusicApiClient {
   getManifest(options?: RequestOptions): Promise<ApiManifest>;
   getIndex(options?: RequestOptions): Promise<MusicLibraryIndex>;
   getCategories(options?: RequestOptions): Promise<CategorySummary[]>;
+  getArtists(options?: RequestOptions): Promise<ArtistSummary[]>;
   listSongs(options?: ListSongsOptions): Promise<SongIndexEntry[]>;
   searchSongs(query: string, options?: Omit<ListSongsOptions, "query">): Promise<SongIndexEntry[]>;
   getSong(idOrTitleOrIndex: string | number, options?: SongRequestOptions): Promise<SongDetail>;

@@ -68,19 +68,28 @@ test("build_api.py 產出完整靜態 JSON API 結構", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(DIST_DIR, "api/v1/manifest.json"), "utf8"));
   const index = JSON.parse(fs.readFileSync(path.join(DIST_DIR, "api/v1/index.json"), "utf8"));
   const cats = JSON.parse(fs.readFileSync(path.join(DIST_DIR, "api/v1/categories.json"), "utf8"));
+  const artists = JSON.parse(fs.readFileSync(path.join(DIST_DIR, "api/v1/artists.json"), "utf8"));
 
   assert.ok(manifest.counts.categories > 0);
   assert.ok(manifest.counts.songs > 0);
   assert.ok(manifest.counts.versions >= manifest.counts.songs);
   assert.ok(manifest.counts.notes > 0);
+  assert.ok(manifest.counts.artists > 0);
+  assert.equal(manifest.endpoints.artists, "api/v1/artists.json");
   assert.equal(index.categories.length, manifest.counts.categories);
   assert.equal(index.songs.length, manifest.counts.songs);
   assert.equal(cats.categories.length, manifest.counts.categories);
+  assert.equal(artists.artistCount, manifest.counts.artists);
+  assert.equal(
+    artists.artists.filter((a) => !a.isOther).length,
+    manifest.counts.artists
+  );
+  assert.ok(artists.artists.every((a) => a.songCount === a.songs.length && a.songCount > 0));
   assert.ok(fs.existsSync(path.join(DIST_DIR, "sdk/music-api.js")));
   assert.ok(fs.existsSync(path.join(DIST_DIR, "index.html")));
 });
 
-test("MusicApiClient 支援僅讀取、分類篩選、搜尋與單曲音符查詢", async () => {
+test("MusicApiClient 支援僅讀取、分類篩選、歌手篩選、搜尋與單曲音符查詢", async () => {
   const client = createMusicClient({
     baseUrls: ["https://cdn1.example.test"],
     mode: "json",
@@ -93,6 +102,13 @@ test("MusicApiClient 支援僅讀取、分類篩選、搜尋與單曲音符查�
 
   const categories = await client.getCategories();
   assert.equal(categories.length, manifest.counts.categories);
+
+  const artists = await client.getArtists();
+  assert.equal(artists.filter((a) => !a.isOther).length, manifest.counts.artists);
+  const topArtist = artists.find((a) => !a.isOther);
+  assert.ok(topArtist && topArtist.songCount > 0);
+  const artistSongs = await client.listSongs({ artist: topArtist.name });
+  assert.equal(artistSongs.length, topArtist.songCount);
 
   const nonEmptyCat = categories.find((c) => c.songCount > 0);
   assert.ok(nonEmptyCat);
@@ -231,6 +247,13 @@ test("請求管理：Binary fallback 與 JSON API 資料 100% 一致", async () 
   const bSong = await fallbackClient.getSong(sampleTitle);
   assert.equal(bSong.title, jSong.title);
   assert.deepEqual(bSong.versions, jSong.versions);
+
+  const jArtists = await jsonClient.getArtists();
+  const bArtists = await fallbackClient.getArtists();
+  assert.deepEqual(
+    bArtists.map((a) => [a.name, a.songCount, a.isOther]),
+    jArtists.map((a) => [a.name, a.songCount, a.isOther])
+  );
 });
 
 test("請求管理：AbortSignal 可中斷請求", async () => {
@@ -302,6 +325,8 @@ test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與�
   assert.ok(html.includes("tabModeArtist"));
   assert.ok(html.includes("artistGrid"));
   assert.ok(html.includes("artistBar"));
+  assert.ok(html.includes("./api/v1/artists.json"));
+  assert.ok(html.includes("randomVersion"));
   assert.ok(html.includes("laneX"));
   assert.ok(html.includes("themeMenu"));
   assert.ok(html.includes("java_music_demo:theme"));
