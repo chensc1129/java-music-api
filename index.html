@@ -1,0 +1,2882 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Java Music API · MIDI 鋼琴播放演示</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+  <meta name="theme-color" content="#0a0b0f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Music 鋼琴" />
+  <script>
+    (() => {
+      const metaColors = {
+        obsidian: "#0a0b0f",
+        ivory: "#f3ede2",
+        nordic: "#071019",
+        sakura: "#120d11",
+        emerald: "#07100c",
+      };
+      try {
+        const saved = localStorage.getItem("java_music_demo:theme");
+        const theme = saved && metaColors[saved] ? saved : "obsidian";
+        document.documentElement.dataset.theme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", metaColors[theme]);
+      } catch {}
+    })();
+  </script>
+  <style>
+    :root {
+      /* 預設：黑曜石 (Warm Obsidian & Champagne Gold) */
+      --bg: #0a0b0f;
+      --surface: #12141c;
+      --surface-2: #181b25;
+      --surface-3: #202432;
+      --bg-glow-1: rgba(224, 185, 115, 0.11);
+      --bg-glow-2: rgba(94, 158, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --text: #f3f1ec;
+      --muted: #8f96a8;
+      --gold: #e0b973;
+      --gold-deep: #c49547;
+      --gold-soft: rgba(224, 185, 115, 0.14);
+      --gold-border: rgba(224, 185, 115, 0.42);
+      --gold-focus: rgba(224, 185, 115, 0.55);
+      --gold-focus-ring: rgba(224, 185, 115, 0.14);
+      --gold-text-hi: #f9e6be;
+      --btn-primary-bg: linear-gradient(135deg, #e7c482 0%, #c89849 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #efd093 0%, #d4a455 100%);
+      --btn-primary-border: rgba(255, 236, 198, 0.35);
+      --btn-primary-border-hover: rgba(255, 240, 208, 0.52);
+      --btn-primary-text: #14110b;
+      --btn-primary-shadow: rgba(200, 152, 73, 0.28);
+      --btn-primary-shadow-hover: rgba(200, 152, 73, 0.4);
+      --sky: #5e9eff;
+      --jade: #38d9a9;
+      --jade-soft: rgba(56, 217, 169, 0.13);
+      --jade-border: rgba(56, 217, 169, 0.4);
+      --warn-text: #ffd43b;
+      --warn-border: rgba(255, 212, 59, 0.42);
+      --warn-bg: rgba(255, 212, 59, 0.12);
+      --danger: #ff6b6b;
+      --danger-text: #ff9c9c;
+      --danger-border: rgba(255, 107, 107, 0.35);
+      --danger-bg: rgba(255, 107, 107, 0.14);
+      --card-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0.008) 100%);
+      --card-shadow: 0 20px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --brand-bg: linear-gradient(145deg, #212432, #12141c);
+      --brand-border: rgba(224, 185, 115, 0.34);
+      --brand-key-line: rgba(243, 241, 236, 0.28);
+      --brand-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --popover-bg: #171a24;
+      --popover-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      --popover-hover: rgba(255, 255, 255, 0.06);
+      --badge-bg: rgba(255, 255, 255, 0.035);
+      --tabs-bg: #0b0d13;
+      --tab-hover: rgba(255, 255, 255, 0.04);
+      --input-bg: #0e1017;
+      --item-bg: rgba(255, 255, 255, 0.02);
+      --item-border: rgba(255, 255, 255, 0.035);
+      --item-hover-bg: rgba(255, 255, 255, 0.05);
+      --item-hover-border: rgba(224, 185, 115, 0.28);
+      --item-active-bg: linear-gradient(90deg, rgba(224, 185, 115, 0.16) 0%, rgba(224, 185, 115, 0.05) 100%);
+      --artist-back-bg: rgba(10, 11, 15, 0.55);
+      --artist-card-bg: rgba(255, 255, 255, 0.025);
+      --artist-card-border: rgba(255, 255, 255, 0.06);
+      --artist-card-hover: rgba(224, 185, 115, 0.09);
+      --canvas-bg: #07090e;
+      --canvas-border: rgba(255, 255, 255, 0.09);
+      --canvas-shadow: inset 0 2px 16px rgba(0, 0, 0, 0.65), 0 12px 30px rgba(0, 0, 0, 0.38);
+      --hint-bg: rgba(10, 11, 15, 0.72);
+      --hint-text: rgba(243, 241, 236, 0.68);
+      --hint-border: rgba(255, 255, 255, 0.09);
+      --track-empty: rgba(255, 255, 255, 0.11);
+      --thumb-bg: #faf6ee;
+      --thumb-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      --mixer-bg: rgba(10, 11, 15, 0.48);
+      --slider-box-bg: rgba(255, 255, 255, 0.022);
+      --slider-box-border: rgba(255, 255, 255, 0.055);
+      --dialog-bg: #141722;
+      --dialog-backdrop: rgba(5, 6, 10, 0.78);
+      --dialog-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+      --dialog-list-text: #d5d9e4;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 9px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Noto Sans TC", Roboto, sans-serif;
+    }
+
+    /* 象牙琴房 (Daylight Conservatory Ivory — 明亮日間風格) */
+    html[data-theme="ivory"] {
+      color-scheme: light;
+      --bg: #f3ede2;
+      --surface: #fbf8f2;
+      --surface-2: #efe7d9;
+      --surface-3: #e5dac7;
+      --bg-glow-1: rgba(196, 140, 62, 0.14);
+      --bg-glow-2: rgba(52, 132, 168, 0.08);
+      --border: rgba(54, 38, 22, 0.11);
+      --border-strong: rgba(54, 38, 22, 0.21);
+      --text: #221c15;
+      --muted: #6e6255;
+      --gold: #a96a1c;
+      --gold-deep: #8b5412;
+      --gold-soft: rgba(169, 106, 28, 0.12);
+      --gold-border: rgba(169, 106, 28, 0.38);
+      --gold-focus: rgba(169, 106, 28, 0.58);
+      --gold-focus-ring: rgba(169, 106, 28, 0.16);
+      --gold-text-hi: #6d4109;
+      --btn-primary-bg: linear-gradient(135deg, #c28333 0%, #9b6018 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #cf8e3b 0%, #aa6b1d 100%);
+      --btn-primary-border: rgba(122, 72, 14, 0.35);
+      --btn-primary-border-hover: rgba(122, 72, 14, 0.55);
+      --btn-primary-text: #fffcf7;
+      --btn-primary-shadow: rgba(155, 96, 24, 0.24);
+      --btn-primary-shadow-hover: rgba(155, 96, 24, 0.34);
+      --sky: #2f6db8;
+      --jade: #157f63;
+      --jade-soft: rgba(21, 127, 99, 0.12);
+      --jade-border: rgba(21, 127, 99, 0.36);
+      --warn-text: #945d00;
+      --warn-border: rgba(173, 114, 0, 0.38);
+      --warn-bg: rgba(214, 152, 24, 0.15);
+      --danger: #c73c3c;
+      --danger-text: #b32e2e;
+      --danger-border: rgba(199, 60, 60, 0.32);
+      --danger-bg: rgba(199, 60, 60, 0.1);
+      --card-grad: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 252, 245, 0.25) 100%);
+      --card-shadow: 0 14px 34px rgba(68, 49, 25, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --brand-bg: linear-gradient(145deg, #fffdf9, #ece2d1);
+      --brand-border: rgba(169, 106, 28, 0.34);
+      --brand-key-line: rgba(54, 38, 22, 0.22);
+      --brand-shadow: 0 6px 16px rgba(68, 49, 25, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --popover-bg: #fffdf9;
+      --popover-shadow: 0 16px 36px rgba(54, 38, 22, 0.16);
+      --popover-hover: rgba(169, 106, 28, 0.08);
+      --badge-bg: rgba(54, 38, 22, 0.04);
+      --tabs-bg: #ebe2d2;
+      --tab-hover: rgba(54, 38, 22, 0.05);
+      --input-bg: #ffffff;
+      --item-bg: rgba(255, 255, 255, 0.56);
+      --item-border: rgba(54, 38, 22, 0.07);
+      --item-hover-bg: #ffffff;
+      --item-hover-border: rgba(169, 106, 28, 0.34);
+      --item-active-bg: linear-gradient(90deg, rgba(169, 106, 28, 0.15) 0%, rgba(169, 106, 28, 0.04) 100%);
+      --artist-back-bg: rgba(255, 255, 255, 0.85);
+      --artist-card-bg: rgba(255, 255, 255, 0.62);
+      --artist-card-border: rgba(54, 38, 22, 0.09);
+      --artist-card-hover: rgba(169, 106, 28, 0.1);
+      --canvas-bg: #e5dccb;
+      --canvas-border: rgba(54, 38, 22, 0.18);
+      --canvas-shadow: inset 0 2px 12px rgba(68, 49, 25, 0.14), 0 10px 24px rgba(68, 49, 25, 0.1);
+      --hint-bg: rgba(251, 248, 242, 0.86);
+      --hint-text: rgba(44, 33, 22, 0.8);
+      --hint-border: rgba(54, 38, 22, 0.15);
+      --track-empty: rgba(54, 38, 22, 0.14);
+      --thumb-bg: #fffdf9;
+      --thumb-shadow: 0 2px 6px rgba(54, 38, 22, 0.25);
+      --mixer-bg: rgba(235, 226, 210, 0.65);
+      --slider-box-bg: rgba(255, 253, 249, 0.86);
+      --slider-box-border: rgba(54, 38, 22, 0.09);
+      --dialog-bg: #fbf8f2;
+      --dialog-backdrop: rgba(34, 26, 18, 0.45);
+      --dialog-shadow: 0 24px 56px rgba(48, 34, 18, 0.22);
+      --dialog-list-text: #463a2e;
+    }
+
+    /* 北歐冰藍 (Nordic Fjord & Aurora) */
+    html[data-theme="nordic"] {
+      color-scheme: dark;
+      --bg: #071019;
+      --surface: #0d1927;
+      --surface-2: #132336;
+      --surface-3: #1b3049;
+      --bg-glow-1: rgba(86, 196, 255, 0.12);
+      --bg-glow-2: rgba(60, 229, 194, 0.07);
+      --border: rgba(164, 216, 255, 0.1);
+      --border-strong: rgba(164, 216, 255, 0.19);
+      --text: #eef6ff;
+      --muted: #8aa5c1;
+      --gold: #5cc8ff;
+      --gold-deep: #2a9de0;
+      --gold-soft: rgba(92, 200, 255, 0.14);
+      --gold-border: rgba(92, 200, 255, 0.42);
+      --gold-focus: rgba(92, 200, 255, 0.58);
+      --gold-focus-ring: rgba(92, 200, 255, 0.15);
+      --gold-text-hi: #cceeff;
+      --btn-primary-bg: linear-gradient(135deg, #74d4ff 0%, #30a3e6 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #8bddff 0%, #41b1f2 100%);
+      --btn-primary-border: rgba(196, 238, 255, 0.42);
+      --btn-primary-border-hover: rgba(214, 244, 255, 0.58);
+      --btn-primary-text: #041522;
+      --btn-primary-shadow: rgba(48, 163, 230, 0.3);
+      --btn-primary-shadow-hover: rgba(48, 163, 230, 0.44);
+      --jade: #3ee5c5;
+      --jade-soft: rgba(62, 229, 197, 0.13);
+      --jade-border: rgba(62, 229, 197, 0.4);
+      --brand-bg: linear-gradient(145deg, #172b42, #0b1623);
+      --brand-border: rgba(92, 200, 255, 0.36);
+      --popover-bg: #102032;
+      --tabs-bg: #08121d;
+      --input-bg: #0a1522;
+      --item-hover-border: rgba(92, 200, 255, 0.3);
+      --item-active-bg: linear-gradient(90deg, rgba(92, 200, 255, 0.17) 0%, rgba(92, 200, 255, 0.05) 100%);
+      --artist-card-hover: rgba(92, 200, 255, 0.1);
+      --canvas-bg: #050c14;
+      --hint-bg: rgba(7, 16, 25, 0.76);
+      --mixer-bg: rgba(7, 16, 25, 0.5);
+      --dialog-bg: #0f1e2f;
+    }
+
+    /* 暮櫻和室 (Twilight Sakura & Lantern Amber) */
+    html[data-theme="sakura"] {
+      color-scheme: dark;
+      --bg: #120d11;
+      --surface: #1b141a;
+      --surface-2: #241b23;
+      --surface-3: #2f232e;
+      --bg-glow-1: rgba(240, 154, 180, 0.12);
+      --bg-glow-2: rgba(240, 196, 118, 0.07);
+      --border: rgba(255, 220, 232, 0.09);
+      --border-strong: rgba(255, 220, 232, 0.17);
+      --text: #faf0f3;
+      --muted: #ab929c;
+      --gold: #f09ab4;
+      --gold-deep: #d46d8d;
+      --gold-soft: rgba(240, 154, 180, 0.14);
+      --gold-border: rgba(240, 154, 180, 0.42);
+      --gold-focus: rgba(240, 154, 180, 0.58);
+      --gold-focus-ring: rgba(240, 154, 180, 0.15);
+      --gold-text-hi: #ffd8e4;
+      --btn-primary-bg: linear-gradient(135deg, #f6aec4 0%, #d97192 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #ffbed1 0%, #e47e9e 100%);
+      --btn-primary-border: rgba(255, 224, 234, 0.4);
+      --btn-primary-border-hover: rgba(255, 232, 240, 0.55);
+      --btn-primary-text: #1c0b12;
+      --btn-primary-shadow: rgba(217, 113, 146, 0.28);
+      --btn-primary-shadow-hover: rgba(217, 113, 146, 0.4);
+      --jade: #f0c476;
+      --jade-soft: rgba(240, 196, 118, 0.14);
+      --jade-border: rgba(240, 196, 118, 0.42);
+      --brand-bg: linear-gradient(145deg, #2d1f2b, #171016);
+      --brand-border: rgba(240, 154, 180, 0.36);
+      --popover-bg: #201720;
+      --tabs-bg: #130e13;
+      --input-bg: #161016;
+      --item-hover-border: rgba(240, 154, 180, 0.32);
+      --item-active-bg: linear-gradient(90deg, rgba(240, 154, 180, 0.17) 0%, rgba(240, 154, 180, 0.05) 100%);
+      --artist-card-hover: rgba(240, 154, 180, 0.1);
+      --canvas-bg: #0c080c;
+      --hint-bg: rgba(18, 13, 17, 0.76);
+      --mixer-bg: rgba(18, 13, 17, 0.52);
+      --dialog-bg: #1e161d;
+    }
+
+    /* 翡翠爵士 (Emerald Jazz Lounge) */
+    html[data-theme="emerald"] {
+      color-scheme: dark;
+      --bg: #07100c;
+      --surface: #0e1a15;
+      --surface-2: #15251e;
+      --surface-3: #1d3228;
+      --bg-glow-1: rgba(58, 212, 155, 0.11);
+      --bg-glow-2: rgba(228, 186, 108, 0.07);
+      --border: rgba(184, 240, 214, 0.09);
+      --border-strong: rgba(184, 240, 214, 0.17);
+      --text: #edf6f1;
+      --muted: #89a598;
+      --gold: #3ad49b;
+      --gold-deep: #1fa876;
+      --gold-soft: rgba(58, 212, 155, 0.14);
+      --gold-border: rgba(58, 212, 155, 0.42);
+      --gold-focus: rgba(58, 212, 155, 0.58);
+      --gold-focus-ring: rgba(58, 212, 155, 0.15);
+      --gold-text-hi: #c3f7e2;
+      --btn-primary-bg: linear-gradient(135deg, #52e2ad 0%, #22ad7a 100%);
+      --btn-primary-bg-hover: linear-gradient(135deg, #68ebbc 0%, #2cbd88 100%);
+      --btn-primary-border: rgba(196, 252, 232, 0.38);
+      --btn-primary-border-hover: rgba(214, 255, 240, 0.54);
+      --btn-primary-text: #051811;
+      --btn-primary-shadow: rgba(34, 173, 122, 0.28);
+      --btn-primary-shadow-hover: rgba(34, 173, 122, 0.4);
+      --jade: #e4ba6c;
+      --jade-soft: rgba(228, 186, 108, 0.14);
+      --jade-border: rgba(228, 186, 108, 0.42);
+      --brand-bg: linear-gradient(145deg, #192e24, #0c1712);
+      --brand-border: rgba(58, 212, 155, 0.36);
+      --popover-bg: #11211a;
+      --tabs-bg: #08120e;
+      --input-bg: #0a1510;
+      --item-hover-border: rgba(58, 212, 155, 0.32);
+      --item-active-bg: linear-gradient(90deg, rgba(58, 212, 155, 0.17) 0%, rgba(58, 212, 155, 0.05) 100%);
+      --artist-card-hover: rgba(58, 212, 155, 0.1);
+      --canvas-bg: #050b08;
+      --hint-bg: rgba(7, 16, 12, 0.76);
+      --mixer-bg: rgba(7, 16, 12, 0.52);
+      --dialog-bg: #101f19;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { color-scheme: dark; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, var(--bg-glow-1), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 85% 15%, var(--bg-glow-2), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.2s ease;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    .app {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 1.25rem 1.35rem 1.75rem;
+      display: grid;
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 1.15rem;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--card-grad), var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.15rem;
+      box-shadow: var(--card-shadow);
+    }
+
+    /* Top Header */
+    header.top {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem;
+      padding: 0.95rem 1.25rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      background: var(--brand-bg);
+      border: 1px solid var(--brand-border);
+      display: grid;
+      place-items: center;
+      box-shadow: var(--brand-shadow);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.22rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-top: 0.18rem;
+      line-height: 1.4;
+    }
+
+    .links {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    /* Header Popover Menus (風格切換 & API 端點) */
+    .popover-menu {
+      position: relative;
+    }
+    .popover-menu summary {
+      list-style: none;
+      cursor: pointer;
+      user-select: none;
+      font-size: 0.8rem;
+      color: var(--muted);
+      padding: 0.42rem 0.75rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .popover-menu summary::-webkit-details-marker { display: none; }
+    .popover-menu summary:hover,
+    .popover-menu[open] summary {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--surface-3);
+    }
+    .theme-menu summary {
+      color: var(--text);
+    }
+    .theme-dot-pair {
+      display: inline-flex;
+      align-items: center;
+    }
+    .theme-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(128, 128, 128, 0.45);
+      display: inline-block;
+    }
+    .theme-dot + .theme-dot {
+      margin-left: -3px;
+    }
+    .popover-panel {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 0.45rem);
+      z-index: 40;
+      min-width: 184px;
+      padding: 0.4rem;
+      border-radius: 13px;
+      background: var(--popover-bg);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--popover-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+    }
+    .theme-popover {
+      min-width: 224px;
+    }
+    .api-popover a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.82rem;
+      padding: 0.48rem 0.65rem;
+      border-radius: 8px;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .api-popover a:hover {
+      background: var(--popover-hover);
+      color: var(--gold);
+    }
+    .theme-option {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 9px;
+      padding: 0.48rem 0.6rem;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 0.6rem;
+      text-align: left;
+      color: var(--text);
+    }
+    .theme-option:hover:not(:disabled) {
+      background: var(--popover-hover);
+      border-color: var(--border);
+    }
+    .theme-option.active {
+      background: var(--gold-soft);
+      border-color: var(--gold-border);
+    }
+    .theme-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid var(--border-strong);
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+    }
+    .theme-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .theme-meta strong {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .theme-meta small {
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.2;
+    }
+    .theme-check {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--gold);
+      opacity: 0;
+    }
+    .theme-option.active .theme-check {
+      opacity: 1;
+    }
+
+    /* Controls & Buttons */
+    input, select, button {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.5rem 0.72rem;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--gold-focus);
+      box-shadow: 0 0 0 3px var(--gold-focus-ring);
+    }
+    select {
+      cursor: pointer;
+    }
+    button {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      transition: transform 0.08s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+    }
+    button:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--surface-3);
+    }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.48; cursor: not-allowed; }
+
+    button.primary {
+      background: var(--btn-primary-bg);
+      border-color: var(--btn-primary-border);
+      color: var(--btn-primary-text);
+      font-weight: 700;
+      box-shadow: 0 6px 20px var(--btn-primary-shadow);
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--btn-primary-bg-hover);
+      border-color: var(--btn-primary-border-hover);
+      box-shadow: 0 8px 24px var(--btn-primary-shadow-hover);
+    }
+
+    .pill-btn {
+      font-size: 0.8rem;
+      padding: 0.42rem 0.8rem;
+      border-radius: 999px;
+    }
+    .install-btn {
+      font-size: 0.8rem;
+      padding: 0.42rem 0.88rem;
+      border-radius: 999px;
+      background: var(--btn-primary-bg);
+      border-color: transparent;
+      color: var(--btn-primary-text);
+      font-weight: 700;
+      box-shadow: 0 6px 18px var(--btn-primary-shadow);
+    }
+    .install-btn:hover:not(:disabled) {
+      background: var(--btn-primary-bg-hover);
+      border-color: transparent;
+    }
+
+    button.toggle.active {
+      background: var(--jade-soft);
+      border-color: var(--jade-border);
+      color: var(--jade);
+      font-weight: 600;
+    }
+
+    .badge {
+      font-size: 0.74rem;
+      color: var(--muted);
+      padding: 0.34rem 0.68rem;
+      border-radius: 999px;
+      background: var(--badge-bg);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .badge.active {
+      color: var(--jade);
+      border-color: var(--jade-border);
+      background: var(--jade-soft);
+    }
+    .badge.warn {
+      color: var(--warn-text);
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+    }
+
+    /* Sidebar Library */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      height: 768px;
+      max-height: calc(100vh - 7.5rem);
+      min-height: 540px;
+    }
+    .browse-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.28rem;
+      padding: 0.26rem;
+      background: var(--tabs-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .browse-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.46rem 0.55rem;
+      border-radius: 9px;
+    }
+    .browse-tab:hover:not(.active) {
+      color: var(--text);
+      background: var(--tab-hover);
+      border-color: transparent;
+    }
+    .browse-tab.active {
+      background: var(--gold-soft);
+      border-color: var(--gold-border);
+      color: var(--gold);
+    }
+
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-icon {
+      position: absolute;
+      left: 0.75rem;
+      color: var(--muted);
+      pointer-events: none;
+      width: 15px;
+      height: 15px;
+      opacity: 0.75;
+    }
+    .search-wrap input {
+      width: 100%;
+      padding-left: 2.15rem;
+      border-radius: 11px;
+      background: var(--input-bg);
+      font-size: 0.88rem;
+    }
+    #category {
+      width: 100%;
+      border-radius: 11px;
+      background: var(--input-bg);
+      font-size: 0.86rem;
+    }
+
+    .song-list,
+    .artist-grid {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
+    }
+    .song-list::-webkit-scrollbar,
+    .artist-grid::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+
+    .song-list {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
+      padding: 0.1rem 0 1.25rem;
+    }
+    .song-item {
+      position: relative;
+      text-align: left;
+      width: 100%;
+      padding: 0.65rem 0.82rem;
+      background: var(--item-bg);
+      border: 1px solid var(--item-border);
+      border-radius: 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.22rem;
+    }
+    .song-item:hover {
+      background: var(--item-hover-bg);
+      border-color: var(--item-hover-border);
+    }
+    .song-item.active {
+      background: var(--item-active-bg);
+      border-color: var(--gold-border);
+      padding-left: 0.96rem;
+    }
+    .song-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 18%;
+      bottom: 18%;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--gold);
+    }
+    .song-item.active .song-title {
+      color: var(--gold-text-hi);
+    }
+    .song-title {
+      font-weight: 600;
+      font-size: 0.92rem;
+      line-height: 1.32;
+      color: var(--text);
+    }
+    .song-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .artist-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      padding: 0.48rem 0.58rem;
+      background: var(--gold-soft);
+      border: 1px solid var(--gold-border);
+      border-radius: 11px;
+    }
+    .artist-bar[hidden],
+    .artist-grid[hidden],
+    .song-list[hidden] {
+      display: none;
+    }
+    .artist-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-width: 0;
+    }
+    .artist-back-btn {
+      padding: 0.3rem 0.58rem;
+      font-size: 0.76rem;
+      border-radius: 8px;
+      white-space: nowrap;
+      background: var(--artist-back-bg);
+    }
+    .artist-active-name {
+      font-weight: 700;
+      font-size: 0.87rem;
+      color: var(--gold-text-hi);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .artist-play-btn {
+      padding: 0.32rem 0.68rem;
+      font-size: 0.76rem;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+
+    .artist-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      gap: 0.5rem;
+      padding: 0.1rem 0 1.25rem;
+    }
+    .artist-card {
+      text-align: left;
+      padding: 0.65rem 0.68rem;
+      background: var(--artist-card-bg);
+      border: 1px solid var(--artist-card-border);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 0.58rem;
+      min-width: 0;
+    }
+    .artist-card:hover {
+      background: var(--artist-card-hover);
+      border-color: var(--gold-border);
+      transform: translateY(-1px);
+    }
+    .artist-avatar {
+      width: 35px;
+      height: 35px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.83rem;
+      letter-spacing: 0.02em;
+      color: #fdfbf7;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.22);
+    }
+    .artist-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.12rem;
+      min-width: 0;
+    }
+    .artist-name {
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .artist-count {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* Main Concert Stage */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .now-playing {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.8rem;
+    }
+    .now-info {
+      min-width: 0;
+      flex: 1 1 240px;
+    }
+    .now-title {
+      font-size: 1.38rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .now-sub {
+      color: var(--muted);
+      font-size: 0.83rem;
+      margin-top: 0.24rem;
+      line-height: 1.45;
+    }
+    .now-tools {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #versionSelect {
+      border-radius: 999px;
+      padding: 0.36rem 0.82rem;
+      font-size: 0.8rem;
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+      max-width: 240px;
+    }
+
+    /* Piano Roll Frame */
+    .canvas-wrap {
+      position: relative;
+      background: var(--canvas-bg);
+      border: 1px solid var(--canvas-border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--canvas-shadow);
+    }
+    canvas#roll {
+      display: block;
+      width: 100%;
+      height: 376px;
+      touch-action: none;
+    }
+    .hint {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-size: 0.72rem;
+      color: var(--hint-text);
+      background: var(--hint-bg);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--hint-border);
+      padding: 0.24rem 0.6rem;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    /* Transport & Custom Range Sliders */
+    .transport {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+    input[type="range"]:focus {
+      box-shadow: none;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(
+        to right,
+        var(--track-fill, var(--gold)) 0%,
+        var(--track-fill, var(--gold)) var(--pct, 0%),
+        var(--track-empty) var(--pct, 0%),
+        var(--track-empty) 100%
+      );
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--thumb-bg);
+      border: 2px solid var(--track-fill, var(--gold));
+      margin-top: -4px;
+      box-shadow: var(--thumb-shadow);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      transform: scale(1.14);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--track-empty);
+    }
+    input[type="range"]::-moz-range-progress {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--track-fill, var(--gold));
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--thumb-bg);
+      border: 2px solid var(--track-fill, var(--gold));
+      box-shadow: var(--thumb-shadow);
+    }
+    .progress-row input[type="range"] {
+      flex: 1;
+      --track-fill: var(--gold);
+    }
+
+    .controls-deck {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+    }
+    .controls-main,
+    .controls-modes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .controls-main button {
+      border-radius: 999px;
+      padding: 0.52rem 0.95rem;
+      font-size: 0.86rem;
+    }
+    #btnPlay {
+      padding: 0.56rem 1.3rem;
+      font-size: 0.9rem;
+    }
+    .controls-modes button {
+      border-radius: 999px;
+      padding: 0.44rem 0.78rem;
+      font-size: 0.8rem;
+    }
+    .mixer-toggle-btn {
+      display: none;
+    }
+
+    /* Acoustic Mixer Rack */
+    .mixer-panel {
+      background: var(--mixer-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 0.85rem;
+    }
+    .sliders {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.7rem;
+    }
+    .slider-box {
+      background: var(--slider-box-bg);
+      border: 1px solid var(--slider-box-border);
+      border-radius: 11px;
+      padding: 0.58rem 0.78rem 0.68rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      font-size: 0.78rem;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      color: var(--muted);
+    }
+    .slider-head strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.8rem;
+    }
+    .slider-box input[type="range"] {
+      width: 100%;
+      --track-fill: var(--jade);
+    }
+
+    /* Dialogs */
+    dialog {
+      max-width: 460px;
+      width: calc(100% - 2rem);
+      background: var(--dialog-bg);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 1.35rem;
+      box-shadow: var(--dialog-shadow);
+    }
+    dialog::backdrop {
+      background: var(--dialog-backdrop);
+      backdrop-filter: blur(6px);
+    }
+    dialog h2 { margin: 0 0 0.7rem; font-size: 1.12rem; letter-spacing: -0.01em; }
+    dialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; color: var(--dialog-list-text); font-size: 0.9rem; }
+    dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+
+    .cache-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+      margin: 0.85rem 0;
+    }
+    .cache-stat {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.6rem 0.75rem;
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+    }
+    .cache-stat span { color: var(--muted); }
+    .cache-stat strong { font-size: 0.92rem; color: var(--text); }
+    .cache-progress {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+      margin: 0.5rem 0 0.35rem;
+    }
+    .cache-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--gold), var(--jade));
+      transition: width 0.2s ease;
+    }
+    .cache-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-top: 0.8rem;
+    }
+    button.danger {
+      border-color: var(--danger-border);
+      color: var(--danger-text);
+    }
+    button.danger:hover:not(:disabled) {
+      border-color: var(--danger);
+      background: var(--danger-bg);
+    }
+
+    @media (max-width: 960px) {
+      .app {
+        grid-template-columns: 1fr;
+        padding: 0.75rem 0.75rem 1.25rem;
+        gap: 0.85rem;
+      }
+      .card {
+        padding: 0.95rem;
+        border-radius: 15px;
+      }
+      main.stage { order: -1; }
+      aside.sidebar {
+        height: 410px;
+        min-height: 320px;
+        max-height: 440px;
+      }
+      canvas#roll { height: 248px; }
+      .now-title { font-size: 1.18rem; }
+      .sliders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      header.top {
+        padding: 0.8rem 0.95rem;
+      }
+      .brand-mark { width: 36px; height: 36px; border-radius: 10px; }
+      h1 { font-size: 1.06rem; }
+      .controls-deck {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .controls-main {
+        justify-content: center;
+      }
+      .controls-modes {
+        justify-content: center;
+      }
+      .controls-main button {
+        min-height: 40px;
+        padding: 0.48rem 0.78rem;
+        font-size: 0.83rem;
+      }
+      .mixer-toggle-btn {
+        display: inline-flex;
+      }
+      .mixer-panel.mobile-collapsed {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="top card">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="4" width="19" height="16" rx="3" stroke="var(--gold)" stroke-width="1.5"/>
+            <line x1="7.25" y1="4.5" x2="7.25" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="16.75" y1="4.5" x2="16.75" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <rect x="5.7" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="10.45" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="15.2" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Java Music · 原聲平台鋼琴</h1>
+          <div id="status" class="sub">正在連線讀取曲庫目錄...</div>
+        </div>
+      </div>
+      <div class="links">
+        <span id="offlineBadge" class="badge warn" hidden>📴 離線模式</span>
+        <button id="btnCache" class="pill-btn" type="button">💾 離線快取</button>
+        <button id="btnInstall" class="install-btn" type="button">📲 安裝到手機</button>
+        <span id="installedBadge" class="badge active" hidden>📱 已安裝模式</span>
+        <details id="themeMenu" class="theme-menu popover-menu">
+          <summary aria-label="切換介面風格">
+            <span class="theme-dot-pair" aria-hidden="true">
+              <span class="theme-dot" id="themeDotPrimary" style="background:#0a0b0f;"></span>
+              <span class="theme-dot" id="themeDotAccent" style="background:#e0b973;"></span>
+            </span>
+            <span id="themeCurrentLabel">黑曜石</span>
+            <span aria-hidden="true">▾</span>
+          </summary>
+          <div class="popover-panel theme-popover" role="menu" aria-label="介面風格選擇">
+            <button type="button" class="theme-option active" data-theme-choice="obsidian" role="menuitemradio" aria-checked="true">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #0a0b0f 48%, #e0b973 52%);"></span>
+              <span class="theme-meta">
+                <strong>黑曜石</strong>
+                <small>深邃音樂廳 · 香檳金</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="ivory" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #f3ede2 48%, #a96a1c 52%);"></span>
+              <span class="theme-meta">
+                <strong>象牙琴房</strong>
+                <small>明亮日間 · 暖棕象牙</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="nordic" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #071019 48%, #5cc8ff 52%);"></span>
+              <span class="theme-meta">
+                <strong>北歐冰藍</strong>
+                <small>峽灣夜色 · 極光冰藍</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="sakura" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #1b141a 48%, #f09ab4 52%);"></span>
+              <span class="theme-meta">
+                <strong>暮櫻和室</strong>
+                <small>暮色墨紫 · 櫻粉暖燈</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="emerald" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #07100c 48%, #3ad49b 52%);"></span>
+              <span class="theme-meta">
+                <strong>翡翠爵士</strong>
+                <small>絲絨森綠 · 復古黃銅</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+        </details>
+        <details class="api-menu popover-menu">
+          <summary>API 端點 ▾</summary>
+          <div class="popover-panel api-popover">
+            <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
+            <a href="./api/v1/index.json" target="_blank">index.json</a>
+            <a href="./api/v1/categories.json" target="_blank">categories.json</a>
+            <a href="./api/v1/artists.json" target="_blank">artists.json</a>
+            <a href="https://github.com/chensc1129/java-music-api/blob/main/api.md" target="_blank">API 使用文件 ↗</a>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <aside class="card sidebar" aria-label="曲庫選擇">
+      <div class="browse-tabs" role="tablist" aria-label="選歌模式">
+        <button id="tabModeCategory" class="browse-tab active" type="button" role="tab" aria-selected="true">📂 分類選歌</button>
+        <button id="tabModeArtist" class="browse-tab" type="button" role="tab" aria-selected="false">🎤 歌手模式</button>
+      </div>
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M13.8 13.8L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <input id="search" type="search" placeholder="搜尋歌名、歌手、分類或編曲者..." />
+      </div>
+      <select id="category" aria-label="選擇曲目分類">
+        <option value="">全部分類</option>
+      </select>
+      <div id="artistBar" class="artist-bar" hidden>
+        <div class="artist-bar-left">
+          <button id="btnArtistBack" class="artist-back-btn" type="button">← 歌手</button>
+          <span id="artistActiveName" class="artist-active-name"></span>
+        </div>
+        <button id="btnArtistPlay" class="primary artist-play-btn" type="button">▶ 播放</button>
+      </div>
+      <div id="songCount" class="song-meta">載入中...</div>
+      <div id="artistGrid" class="artist-grid" hidden></div>
+      <div id="songList" class="song-list"></div>
+    </aside>
+
+    <main class="card stage">
+      <div class="now-playing">
+        <div class="now-info">
+          <div id="nowTitle" class="now-title">請從左側選擇一首曲目</div>
+          <div id="nowSub" class="now-sub">Yamaha C5 原聲平台鋼琴取樣 · 毛氈動態濾波 · 音樂廳空間殘響</div>
+        </div>
+        <div class="now-tools">
+          <span id="channelBadge" class="badge">🔊 媒體通道：待命</span>
+          <span id="sampleBadge" class="badge">🎹 原聲取樣載入中...</span>
+          <select id="versionSelect" aria-label="選擇編曲版本" disabled></select>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="roll"></canvas>
+        <div class="hint">點擊鍵盤即時試聽</div>
+      </div>
+
+      <div class="transport">
+        <div class="progress-row">
+          <span id="timeCurrent">0:00</span>
+          <input id="seek" type="range" min="0" max="1000" value="0" disabled />
+          <span id="timeTotal">0:00</span>
+        </div>
+
+        <div class="controls-deck">
+          <div class="controls-main">
+            <button id="btnPrev" disabled title="上一首">⏮ 上一首</button>
+            <button id="btnPlay" class="primary" disabled>▶ 播放</button>
+            <button id="btnPause" disabled>⏸ 暫停</button>
+            <button id="btnStop" disabled>⏹ 停止</button>
+            <button id="btnNext" disabled title="下一首">⏭ 下一首</button>
+          </div>
+          <div class="controls-modes">
+            <button id="btnAutoMode" class="toggle active" type="button" title="切換播完後的自動播放行為">🔁 自動連播</button>
+            <button id="btnShuffle" class="toggle" type="button" title="開啟或關閉隨機播放">🔀 隨機播放：關</button>
+            <button id="btnRandomNow" disabled type="button" title="立即隨機挑選一首播放">🎲 隨機一首</button>
+            <button id="btnToggleMixer" class="toggle mixer-toggle-btn" type="button" aria-expanded="false">🎛️ 音色調校</button>
+          </div>
+        </div>
+
+        <div id="mixerPanel" class="mixer-panel mobile-collapsed">
+          <div class="sliders">
+            <label class="slider-box">
+              <span class="slider-head"><span>播放速度</span><strong id="tempoVal">1.00x</strong></span>
+              <input id="tempo" type="range" min="0.5" max="1.5" step="0.05" value="1" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>移調 (半音)</span><strong id="transposeVal">0</strong></span>
+              <input id="transpose" type="range" min="-12" max="12" step="1" value="0" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音色 (溫潤↔明亮)</span><strong id="toneVal">48%</strong></span>
+              <input id="tone" type="range" min="0" max="1" step="0.02" value="0.48" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>延音踏板</span><strong id="sustainVal">45%</strong></span>
+              <input id="sustain" type="range" min="0" max="1" step="0.05" value="0.45" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音量</span><strong id="volumeVal">85%</strong></span>
+              <input id="volume" type="range" min="0" max="1.2" step="0.05" value="0.85" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音樂廳殘響</span><strong id="reverbVal">22%</strong></span>
+              <input id="reverb" type="range" min="0" max="0.6" step="0.02" value="0.22" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="installDialog">
+    <h2>📲 安裝「Music 鋼琴」到手機桌面</h2>
+    <p class="sub" style="margin-top:0;">安裝後可從手機桌面全螢幕獨立開啟，支援離線快取與鎖屏媒體控制。</p>
+    <div>
+      <strong>iPhone / iPad（Safari）</strong>
+      <ol>
+        <li>點擊下方或網址列旁的「<strong>分享</strong>」按鈕（方框加向上箭頭）</li>
+        <li>往下滑點選「<strong>加入主畫面</strong>」</li>
+        <li>點擊右上角「<strong>新增</strong>」即可完成安裝</li>
+      </ol>
+      <strong>Android（Chrome / Edge）</strong>
+      <ol>
+        <li>點擊瀏覽器右上角「<strong>⋮ 選單</strong>」</li>
+        <li>點選「<strong>安裝應用程式</strong>」或「<strong>加到主畫面</strong>」</li>
+      </ol>
+    </div>
+    <div class="actions">
+      <button id="btnCloseInstall" type="button" class="primary">知道了</button>
+    </div>
+  </dialog>
+
+  <dialog id="cacheDialog">
+    <h2>💾 手機離線快取管理</h2>
+    <p class="sub" style="margin-top:0;">下載完整壓縮曲庫與 Yamaha C5 鋼琴取樣（合計約 4.5 MB），沒網路時也能播放全部曲目。</p>
+    <div class="cache-grid">
+      <div class="cache-stat">
+        <span>完整曲庫包</span>
+        <strong id="cacheLibStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>單曲快取數</span>
+        <strong id="cacheSongsStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>原聲鋼琴取樣</span>
+        <strong id="cacheSamplesStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>已用本機空間</span>
+        <strong id="cacheStorageStatus">檢查中...</strong>
+      </div>
+    </div>
+    <div class="cache-progress" aria-hidden="true">
+      <div id="cacheProgressFill" class="cache-progress-fill"></div>
+    </div>
+    <div id="cacheProgressText" class="song-meta">點擊下方按鈕即可預先下載全部曲目與鋼琴音色</div>
+    <div class="cache-actions">
+      <button id="btnCacheAll" type="button" class="primary">⬇️ 一鍵下載全部離線快取</button>
+      <button id="btnCheckUpdate" type="button">🔄 檢查曲庫更新</button>
+      <button id="btnClearCache" type="button" class="danger">🗑️ 清除曲庫與音色快取</button>
+    </div>
+    <div class="actions">
+      <button id="btnCloseCache" type="button">關閉</button>
+    </div>
+  </dialog>
+
+  <script type="module">
+    import {
+      createMusicClient,
+      DEFAULT_BASE_URLS,
+      DEFAULT_BINARY_URLS,
+      LocalStorageCache,
+      OTHER_ARTIST_LABEL,
+    } from "./sdk/music-api.js";
+    import { MusicPlayer } from "./sdk/piano-player.js";
+
+    // 若同網域已有 ./api/v1/manifest.json（例如 GitHub Pages），優先使用同源端點並保留 CDN 備援
+    const api = createMusicClient({
+      baseUrls: [".", ...DEFAULT_BASE_URLS],
+      binaryUrls: ["./songs_java.bin.gz", ...DEFAULT_BINARY_URLS],
+      cache: new LocalStorageCache("java_music_demo:"),
+    });
+
+    const player = new MusicPlayer({
+      volume: 0.85,
+      reverbMix: 0.22,
+      tone: 0.48,
+      sustain: 0.45,
+      mediaChannelAudioUrl: "./keepalive.mp3",
+      artwork: [
+        { src: "./icons/icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "./icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      onNextTrack: () => playNext(),
+      onPreviousTrack: () => playPrev(),
+    });
+
+    // 行動端首次觸控即同步解鎖 iOS AudioSession(playback) 與 Web Audio 硬體輸出
+    const unlockOnFirstGesture = () => {
+      try {
+        player.synth.unlockAudio?.();
+      } catch {}
+    };
+    window.addEventListener("touchend", unlockOnFirstGesture, { once: true, passive: true });
+    window.addEventListener("pointerup", unlockOnFirstGesture, { once: true, passive: true });
+    window.addEventListener("click", unlockOnFirstGesture, { once: true, passive: true });
+
+    const el = {
+      status: document.getElementById("status"),
+      offlineBadge: document.getElementById("offlineBadge"),
+      btnCache: document.getElementById("btnCache"),
+      cacheDialog: document.getElementById("cacheDialog"),
+      cacheLibStatus: document.getElementById("cacheLibStatus"),
+      cacheSongsStatus: document.getElementById("cacheSongsStatus"),
+      cacheSamplesStatus: document.getElementById("cacheSamplesStatus"),
+      cacheStorageStatus: document.getElementById("cacheStorageStatus"),
+      cacheProgressFill: document.getElementById("cacheProgressFill"),
+      cacheProgressText: document.getElementById("cacheProgressText"),
+      btnCacheAll: document.getElementById("btnCacheAll"),
+      btnCheckUpdate: document.getElementById("btnCheckUpdate"),
+      btnClearCache: document.getElementById("btnClearCache"),
+      btnCloseCache: document.getElementById("btnCloseCache"),
+      btnInstall: document.getElementById("btnInstall"),
+      installedBadge: document.getElementById("installedBadge"),
+      installDialog: document.getElementById("installDialog"),
+      btnCloseInstall: document.getElementById("btnCloseInstall"),
+      tabModeCategory: document.getElementById("tabModeCategory"),
+      tabModeArtist: document.getElementById("tabModeArtist"),
+      search: document.getElementById("search"),
+      category: document.getElementById("category"),
+      artistBar: document.getElementById("artistBar"),
+      btnArtistBack: document.getElementById("btnArtistBack"),
+      artistActiveName: document.getElementById("artistActiveName"),
+      btnArtistPlay: document.getElementById("btnArtistPlay"),
+      songCount: document.getElementById("songCount"),
+      artistGrid: document.getElementById("artistGrid"),
+      songList: document.getElementById("songList"),
+      nowTitle: document.getElementById("nowTitle"),
+      nowSub: document.getElementById("nowSub"),
+      channelBadge: document.getElementById("channelBadge"),
+      sampleBadge: document.getElementById("sampleBadge"),
+      versionSelect: document.getElementById("versionSelect"),
+      roll: document.getElementById("roll"),
+      seek: document.getElementById("seek"),
+      timeCurrent: document.getElementById("timeCurrent"),
+      timeTotal: document.getElementById("timeTotal"),
+      btnPrev: document.getElementById("btnPrev"),
+      btnPlay: document.getElementById("btnPlay"),
+      btnPause: document.getElementById("btnPause"),
+      btnStop: document.getElementById("btnStop"),
+      btnNext: document.getElementById("btnNext"),
+      btnAutoMode: document.getElementById("btnAutoMode"),
+      btnShuffle: document.getElementById("btnShuffle"),
+      btnRandomNow: document.getElementById("btnRandomNow"),
+      tempo: document.getElementById("tempo"),
+      tempoVal: document.getElementById("tempoVal"),
+      transpose: document.getElementById("transpose"),
+      transposeVal: document.getElementById("transposeVal"),
+      tone: document.getElementById("tone"),
+      toneVal: document.getElementById("toneVal"),
+      sustain: document.getElementById("sustain"),
+      sustainVal: document.getElementById("sustainVal"),
+      volume: document.getElementById("volume"),
+      volumeVal: document.getElementById("volumeVal"),
+      reverb: document.getElementById("reverb"),
+      reverbVal: document.getElementById("reverbVal"),
+    };
+
+    const BLACK_OFFSETS = new Set([1, 3, 6, 8, 10]);
+    const isBlack = (midi) => BLACK_OFFSETS.has(midi % 12);
+
+    // 建立 88 鍵真實鋼琴幾何對照表 (MIDI 21..108)
+    // 每個白鍵與黑鍵皆擁有 100% 互不重疊的獨立音軌（C..E 5音平分 3 白鍵寬、F..B 7音平分 4 白鍵寬），
+    // 徹底消除半音（黑鍵）與相鄰全音（白鍵）同時出現時音符條重疊卡在一起的問題。
+    const whiteKeys = [];
+    for (let m = 21; m <= 108; m++) {
+      if (!isBlack(m)) whiteKeys.push(m);
+    }
+    const keyGeom = new Map();
+    function computeKeyGeom(width) {
+      keyGeom.clear();
+      const whiteW = width / whiteKeys.length;
+      let wIdx = 0;
+
+      for (let m = 21; m <= 108; m++) {
+        const black = isBlack(m);
+        let laneX;
+        let laneW;
+
+        if (m === 21) {
+          // A0
+          laneX = 0;
+          laneW = 0.7 * whiteW;
+        } else if (m === 22) {
+          // A#0（居中跨在 A0 / B0 接縫上）
+          laneX = 0.7 * whiteW;
+          laneW = 0.6 * whiteW;
+        } else if (m === 23) {
+          // B0
+          laneX = 1.3 * whiteW;
+          laneW = 0.7 * whiteW;
+        } else if (m === 108) {
+          // C8（最右側單獨白鍵）
+          laneX = 51.2 * whiteW;
+          laneW = 0.6 * whiteW;
+        } else {
+          const oct = Math.floor(m / 12) - 1; // C1=24 -> oct=1
+          const semi = m % 12;
+          const octStartWhite = 2 + (oct - 1) * 7;
+          if (semi <= 4) {
+            // C, C#, D, D#, E（3 白鍵平分 5 個獨立音軌）
+            const slotW = (3 / 5) * whiteW;
+            laneX = octStartWhite * whiteW + semi * slotW;
+            laneW = slotW;
+          } else {
+            // F, F#, G, G#, A, A#, B（4 白鍵平分 7 個獨立音軌）
+            const slotW = (4 / 7) * whiteW;
+            laneX = (octStartWhite + 3) * whiteW + (semi - 5) * slotW;
+            laneW = slotW;
+          }
+        }
+
+        if (!black) {
+          keyGeom.set(m, {
+            x: wIdx * whiteW,
+            w: whiteW,
+            laneX,
+            laneW,
+            black: false,
+          });
+          wIdx += 1;
+        } else {
+          keyGeom.set(m, {
+            x: laneX,
+            w: laneW,
+            laneX,
+            laneW,
+            black: true,
+          });
+        }
+      }
+    }
+
+    // 多風格主題設定（同步控制頁面色彩、狀態列 theme-color 與即時鋼琴捲簾 Canvas 配色）
+    const THEME_STORAGE_KEY = "java_music_demo:theme";
+    const THEME_CONFIGS = {
+      obsidian: {
+        label: "黑曜石",
+        metaColor: "#0a0b0f",
+        dotPrimary: "#0a0b0f",
+        dotAccent: "#e0b973",
+        canvas: {
+          bgTop: "#07080d",
+          bgMid: "#0b0e16",
+          bgBot: "#111623",
+          kbBg: "#080a0f",
+          gridStroke: "rgba(255, 255, 255, 0.055)",
+          octLabel: "rgba(224, 185, 115, 0.36)",
+          whiteHue: 214,
+          whiteSat: 88,
+          blackHue: 164,
+          blackSat: 78,
+          noteLightIdle: 47,
+          noteLightActive: 66,
+          noteStrokeIdle: "rgba(6, 8, 14, 0.85)",
+          noteStrokeActive: "rgba(255, 248, 232, 0.72)",
+          whiteGlow: "rgba(224, 185, 115, 0.56)",
+          blackGlow: "rgba(56, 217, 169, 0.56)",
+          railTop: "rgba(224, 185, 115, 0.34)",
+          railBot: "rgba(110, 32, 32, 0.68)",
+          whiteKeyStroke: "rgba(18, 22, 32, 0.65)",
+          whiteActiveTop: "#70a8ff",
+          whiteActiveBot: "#3b7ae8",
+          blackActiveTop: "#5ef0c3",
+          blackActiveBot: "#1ca880",
+        },
+      },
+      ivory: {
+        label: "象牙琴房",
+        metaColor: "#f3ede2",
+        dotPrimary: "#f3ede2",
+        dotAccent: "#a96a1c",
+        canvas: {
+          bgTop: "#ede5d7",
+          bgMid: "#e4d9c6",
+          bgBot: "#d9cab3",
+          kbBg: "#c9baa3",
+          gridStroke: "rgba(62, 43, 24, 0.11)",
+          octLabel: "rgba(130, 82, 22, 0.62)",
+          whiteHue: 216,
+          whiteSat: 72,
+          blackHue: 165,
+          blackSat: 66,
+          noteLightIdle: 44,
+          noteLightActive: 54,
+          noteStrokeIdle: "rgba(42, 31, 19, 0.45)",
+          noteStrokeActive: "rgba(255, 252, 244, 0.92)",
+          whiteGlow: "rgba(184, 118, 34, 0.55)",
+          blackGlow: "rgba(21, 138, 108, 0.52)",
+          railTop: "rgba(169, 106, 28, 0.48)",
+          railBot: "rgba(122, 34, 34, 0.78)",
+          whiteKeyStroke: "rgba(68, 52, 34, 0.45)",
+          whiteActiveTop: "#4f8ae0",
+          whiteActiveBot: "#2a60b5",
+          blackActiveTop: "#2eb892",
+          blackActiveBot: "#127d60",
+        },
+      },
+      nordic: {
+        label: "北歐冰藍",
+        metaColor: "#071019",
+        dotPrimary: "#071019",
+        dotAccent: "#5cc8ff",
+        canvas: {
+          bgTop: "#050c14",
+          bgMid: "#091523",
+          bgBot: "#0f2136",
+          kbBg: "#060d16",
+          gridStroke: "rgba(164, 216, 255, 0.065)",
+          octLabel: "rgba(92, 200, 255, 0.42)",
+          whiteHue: 199,
+          whiteSat: 90,
+          blackHue: 162,
+          blackSat: 80,
+          noteLightIdle: 48,
+          noteLightActive: 68,
+          noteStrokeIdle: "rgba(4, 10, 18, 0.85)",
+          noteStrokeActive: "rgba(224, 246, 255, 0.78)",
+          whiteGlow: "rgba(92, 200, 255, 0.58)",
+          blackGlow: "rgba(62, 229, 197, 0.58)",
+          railTop: "rgba(92, 200, 255, 0.36)",
+          railBot: "rgba(22, 68, 106, 0.72)",
+          whiteKeyStroke: "rgba(12, 24, 38, 0.65)",
+          whiteActiveTop: "#7cd8ff",
+          whiteActiveBot: "#2a96db",
+          blackActiveTop: "#64f2d6",
+          blackActiveBot: "#18a88b",
+        },
+      },
+      sakura: {
+        label: "暮櫻和室",
+        metaColor: "#120d11",
+        dotPrimary: "#1b141a",
+        dotAccent: "#f09ab4",
+        canvas: {
+          bgTop: "#0c080c",
+          bgMid: "#150e15",
+          bgBot: "#211520",
+          kbBg: "#0d090d",
+          gridStroke: "rgba(255, 216, 230, 0.06)",
+          octLabel: "rgba(240, 154, 180, 0.42)",
+          whiteHue: 342,
+          whiteSat: 82,
+          blackHue: 38,
+          blackSat: 86,
+          noteLightIdle: 52,
+          noteLightActive: 70,
+          noteStrokeIdle: "rgba(14, 7, 12, 0.85)",
+          noteStrokeActive: "rgba(255, 242, 246, 0.78)",
+          whiteGlow: "rgba(240, 154, 180, 0.58)",
+          blackGlow: "rgba(240, 196, 118, 0.58)",
+          railTop: "rgba(240, 154, 180, 0.36)",
+          railBot: "rgba(116, 36, 62, 0.72)",
+          whiteKeyStroke: "rgba(26, 16, 24, 0.65)",
+          whiteActiveTop: "#f9adc5",
+          whiteActiveBot: "#d16286",
+          blackActiveTop: "#f9d68e",
+          blackActiveBot: "#c78e34",
+        },
+      },
+      emerald: {
+        label: "翡翠爵士",
+        metaColor: "#07100c",
+        dotPrimary: "#07100c",
+        dotAccent: "#3ad49b",
+        canvas: {
+          bgTop: "#050b08",
+          bgMid: "#091510",
+          bgBot: "#10231b",
+          kbBg: "#060c09",
+          gridStroke: "rgba(184, 240, 214, 0.06)",
+          octLabel: "rgba(228, 186, 108, 0.42)",
+          whiteHue: 41,
+          whiteSat: 82,
+          blackHue: 158,
+          blackSat: 78,
+          noteLightIdle: 49,
+          noteLightActive: 68,
+          noteStrokeIdle: "rgba(5, 12, 9, 0.85)",
+          noteStrokeActive: "rgba(244, 255, 248, 0.78)",
+          whiteGlow: "rgba(228, 186, 108, 0.58)",
+          blackGlow: "rgba(58, 212, 155, 0.58)",
+          railTop: "rgba(228, 186, 108, 0.36)",
+          railBot: "rgba(22, 82, 58, 0.72)",
+          whiteKeyStroke: "rgba(14, 26, 20, 0.65)",
+          whiteActiveTop: "#f0cc80",
+          whiteActiveBot: "#c4933b",
+          blackActiveTop: "#62edb8",
+          blackActiveBot: "#1da372",
+        },
+      },
+    };
+
+    const themeMenuEl = document.getElementById("themeMenu");
+    const themeCurrentLabelEl = document.getElementById("themeCurrentLabel");
+    const themeDotPrimaryEl = document.getElementById("themeDotPrimary");
+    const themeDotAccentEl = document.getElementById("themeDotAccent");
+    const themeOptionEls = [...document.querySelectorAll(".theme-option[data-theme-choice]")];
+    const themeMetaEl = document.querySelector('meta[name="theme-color"]');
+
+    let currentTheme =
+      document.documentElement.dataset.theme && THEME_CONFIGS[document.documentElement.dataset.theme]
+        ? document.documentElement.dataset.theme
+        : "obsidian";
+
+    function applyTheme(themeId, { persist = true, closeMenu = false } = {}) {
+      const next = THEME_CONFIGS[themeId] ? themeId : "obsidian";
+      const cfg = THEME_CONFIGS[next];
+      currentTheme = next;
+      document.documentElement.dataset.theme = next;
+      if (themeMetaEl) themeMetaEl.setAttribute("content", cfg.metaColor);
+      if (themeCurrentLabelEl) themeCurrentLabelEl.textContent = cfg.label;
+      if (themeDotPrimaryEl) themeDotPrimaryEl.style.background = cfg.dotPrimary;
+      if (themeDotAccentEl) themeDotAccentEl.style.background = cfg.dotAccent;
+
+      for (const btn of themeOptionEls) {
+        const isSelected = btn.dataset.themeChoice === next;
+        btn.classList.toggle("active", isSelected);
+        btn.setAttribute("aria-checked", String(isSelected));
+      }
+      if (persist) {
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch {}
+      }
+      if (closeMenu && themeMenuEl) {
+        themeMenuEl.open = false;
+      }
+    }
+
+    for (const btn of themeOptionEls) {
+      btn.addEventListener("click", () => {
+        applyTheme(btn.dataset.themeChoice, { persist: true, closeMenu: true });
+      });
+    }
+    applyTheme(currentTheme, { persist: false, closeMenu: false });
+
+    let currentSongDetail = null;
+    let selectedSongId = null;
+    let manualKeys = new Set();
+    let isSeeking = false;
+
+    function formatMs(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${String(r).padStart(2, "0")}`;
+    }
+
+    function syncRangeFill(inputEl) {
+      if (!inputEl) return;
+      const min = Number(inputEl.min || 0);
+      const max = Number(inputEl.max || 100);
+      const val = Number(inputEl.value || 0);
+      const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+      inputEl.style.setProperty("--pct", `${Math.max(0, Math.min(100, pct)).toFixed(2)}%`);
+    }
+
+    // Canvas 繪製即時瀑布流鋼琴捲簾 + 88 鍵立體鍵盤
+    function drawLoop() {
+      const canvas = el.roll;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(300, Math.floor(rect.width * dpr));
+      const h = Math.max(220, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const ctx = canvas.getContext("2d");
+      const pal = (THEME_CONFIGS[currentTheme] ?? THEME_CONFIGS.obsidian).canvas;
+      computeKeyGeom(w);
+
+      const kbHeight = Math.round(h * 0.24);
+      const rollHeight = h - kbHeight;
+      const windowMs = 2600; // 提前顯示 2.6 秒音符
+      const pxPerMs = rollHeight / windowMs;
+
+      // 主題對應之捲簾背景漸層
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, rollHeight);
+      bgGrad.addColorStop(0, pal.bgTop);
+      bgGrad.addColorStop(0.7, pal.bgMid);
+      bgGrad.addColorStop(1, pal.bgBot);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, rollHeight);
+      ctx.fillStyle = pal.kbBg;
+      ctx.fillRect(0, rollHeight, w, kbHeight);
+
+      // 垂直八度格線與細緻 C2..C6 八度標示
+      ctx.strokeStyle = pal.gridStroke;
+      ctx.lineWidth = Math.max(1, dpr * 0.75);
+      ctx.font = `${Math.round(9.5 * dpr)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+      ctx.fillStyle = pal.octLabel;
+      ctx.textBaseline = "top";
+      for (let m = 24; m <= 108; m += 12) {
+        const g = keyGeom.get(m);
+        if (g) {
+          ctx.beginPath();
+          ctx.moveTo(g.x, 0);
+          ctx.lineTo(g.x, rollHeight);
+          ctx.stroke();
+          if (m >= 36 && m <= 84 && w >= 420 * dpr) {
+            const octNum = Math.floor(m / 12) - 1;
+            ctx.fillText(`C${octNum}`, g.x + 3 * dpr, 7 * dpr);
+          }
+        }
+      }
+
+      const state = player.getState();
+      const nowMs = state.currentTimeMs;
+      const notes = player.getNotes();
+      const transpose = state.transpose;
+      const activeMidi = new Set(manualKeys);
+
+      // 繪製掉落音符塊（裁切於鍵盤上緣，白鍵與黑鍵各自使用獨立不重疊音軌）
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, rollHeight);
+      ctx.clip();
+
+      for (let i = 0; i < notes.length; i++) {
+        const n = notes[i];
+        const endMs = n.startTimeMs + n.durationMs;
+        if (endMs < nowMs - 80) continue;
+        if (n.startTimeMs > nowMs + windowMs) break;
+
+        const midi = Math.max(21, Math.min(108, n.pitch + transpose));
+        const g = keyGeom.get(midi);
+        if (!g) continue;
+
+        const yBottom = rollHeight - (n.startTimeMs - nowMs) * pxPerMs;
+        const yTop = rollHeight - (endMs - nowMs) * pxPerMs;
+        const rawH = Math.max(4 * dpr, yBottom - yTop);
+        const vGap = Math.min(2.2 * dpr, rawH * 0.25);
+        const drawTop = yTop + vGap * 0.5;
+        const drawH = Math.max(3.5 * dpr, rawH - vGap);
+
+        const isActive = n.startTimeMs <= nowMs && endMs >= nowMs && state.status === "playing";
+        if (isActive) activeMidi.add(midi);
+
+        const padX = Math.max(0.85 * dpr, g.laneW * 0.09);
+        const drawX = g.laneX + padX;
+        const drawW = Math.max(2 * dpr, g.laneW - padX * 2);
+        const radius = Math.min(3.5 * dpr, drawW * 0.42, drawH * 0.45);
+
+        const hue = g.black ? pal.blackHue : pal.whiteHue;
+        const sat = g.black ? pal.blackSat : pal.whiteSat;
+        const baseL = isActive ? pal.noteLightActive : pal.noteLightIdle + (n.velocity / 127) * 14;
+        const barGrad = ctx.createLinearGradient(drawX, drawTop, drawX, drawTop + drawH);
+        barGrad.addColorStop(0, `hsl(${hue}, ${sat}%, ${Math.min(82, baseL + 10)}%)`);
+        barGrad.addColorStop(1, `hsl(${hue}, ${sat}%, ${Math.max(30, baseL - 7)}%)`);
+        ctx.fillStyle = barGrad;
+
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(drawX, drawTop, drawW, drawH, radius);
+        } else {
+          ctx.rect(drawX, drawTop, drawW, drawH);
+        }
+        ctx.fill();
+
+        ctx.strokeStyle = isActive ? pal.noteStrokeActive : pal.noteStrokeIdle;
+        ctx.lineWidth = Math.max(1, dpr * 0.8);
+        ctx.stroke();
+
+        // 正在發聲的音符在琴鍵交界處加上柔和光暈
+        if (isActive) {
+          const cx = drawX + drawW * 0.5;
+          const glowR = Math.max(10 * dpr, g.laneW * 1.4);
+          const glow = ctx.createRadialGradient(cx, rollHeight, 1, cx, rollHeight, glowR);
+          glow.addColorStop(0, g.black ? pal.blackGlow : pal.whiteGlow);
+          glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = glow;
+          ctx.fillRect(cx - glowR, rollHeight - glowR, glowR * 2, glowR);
+        }
+      }
+      ctx.restore();
+
+      // 琴鍵絨布壓條（隨風格連動，還原真實平台鋼琴細節）
+      const railH = Math.max(2 * dpr, 2.5);
+      const railGrad = ctx.createLinearGradient(0, rollHeight - railH, 0, rollHeight);
+      railGrad.addColorStop(0, pal.railTop);
+      railGrad.addColorStop(1, pal.railBot);
+      ctx.fillStyle = railGrad;
+      ctx.fillRect(0, rollHeight - railH, w, railH);
+
+      // 繪製立體象牙白鍵
+      const whiteGrad = ctx.createLinearGradient(0, rollHeight, 0, h);
+      whiteGrad.addColorStop(0, "#e6e2d8");
+      whiteGrad.addColorStop(0.14, "#faf8f3");
+      whiteGrad.addColorStop(0.88, "#f0ece3");
+      whiteGrad.addColorStop(1, "#d5d0c4");
+
+      const whiteActiveGrad = ctx.createLinearGradient(0, rollHeight, 0, h);
+      whiteActiveGrad.addColorStop(0, pal.whiteActiveTop);
+      whiteActiveGrad.addColorStop(1, pal.whiteActiveBot);
+
+      for (let m = 21; m <= 108; m++) {
+        const g = keyGeom.get(m);
+        if (g.black) continue;
+        const active = activeMidi.has(m);
+        ctx.fillStyle = active ? whiteActiveGrad : whiteGrad;
+        ctx.fillRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
+        ctx.strokeStyle = pal.whiteKeyStroke;
+        ctx.lineWidth = Math.max(1, dpr * 0.65);
+        ctx.strokeRect(g.x + 0.5, rollHeight, Math.max(1, g.w - 1), kbHeight);
+      }
+
+      // 繪製立體烏木黑鍵（與黑鍵掉落音軌 1:1 精準對齊）
+      const blackH = kbHeight * 0.61;
+      const blackGrad = ctx.createLinearGradient(0, rollHeight, 0, rollHeight + blackH);
+      blackGrad.addColorStop(0, "#242834");
+      blackGrad.addColorStop(0.78, "#101218");
+      blackGrad.addColorStop(1, "#07080c");
+
+      const blackActiveGrad = ctx.createLinearGradient(0, rollHeight, 0, rollHeight + blackH);
+      blackActiveGrad.addColorStop(0, pal.blackActiveTop);
+      blackActiveGrad.addColorStop(1, pal.blackActiveBot);
+
+      for (let m = 21; m <= 108; m++) {
+        const g = keyGeom.get(m);
+        if (!g.black) continue;
+        const active = activeMidi.has(m);
+        ctx.fillStyle = active ? blackActiveGrad : blackGrad;
+        ctx.fillRect(g.x, rollHeight, g.w, blackH);
+        if (!active && g.w > 3 * dpr) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+          ctx.fillRect(g.x + 1, rollHeight + blackH - Math.max(2, 3 * dpr), Math.max(1, g.w - 2), Math.max(1, 1.5 * dpr));
+        }
+        ctx.strokeStyle = "#05060a";
+        ctx.lineWidth = Math.max(1, dpr * 0.75);
+        ctx.strokeRect(g.x, rollHeight, g.w, blackH);
+      }
+
+      if (!isSeeking && state.durationMs > 0) {
+        el.seek.value = String(Math.round((nowMs / state.durationMs) * 1000));
+        syncRangeFill(el.seek);
+        el.timeCurrent.textContent = formatMs(nowMs);
+      }
+
+      requestAnimationFrame(drawLoop);
+    }
+
+    // 允許滑鼠／觸控點擊底部鋼琴鍵試聽
+    el.roll.addEventListener("pointerdown", async (ev) => {
+      const rect = el.roll.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const x = (ev.clientX - rect.left) * dpr;
+      const y = (ev.clientY - rect.top) * dpr;
+      const kbHeight = Math.round(el.roll.height * 0.24);
+      const kbY = el.roll.height - kbHeight;
+      if (y < kbY) return;
+
+      let hitMidi = null;
+      // 先檢查黑鍵（在上層）
+      if (y <= kbY + kbHeight * 0.61) {
+        for (let m = 21; m <= 108; m++) {
+          const g = keyGeom.get(m);
+          if (g?.black && x >= g.x && x <= g.x + g.w) { hitMidi = m; break; }
+        }
+      }
+      if (hitMidi === null) {
+        for (let m = 21; m <= 108; m++) {
+          const g = keyGeom.get(m);
+          if (g && !g.black && x >= g.x && x <= g.x + g.w) { hitMidi = m; break; }
+        }
+      }
+      if (hitMidi !== null) {
+        player.synth.unlockAudio?.();
+        await player.synth.resume();
+        player.synth.triggerNote({ pitch: hitMidi, velocity: 96, durationSec: 0.65 });
+        manualKeys.add(hitMidi);
+        setTimeout(() => manualKeys.delete(hitMidi), 220);
+      }
+    });
+
+    const AUTO_MODES = ["all", "one", "off"]; // all=自動連播, one=單曲循環, off=播完停止
+    let autoMode = localStorage.getItem("java_music_demo:autoMode") || "all";
+    if (!AUTO_MODES.includes(autoMode)) autoMode = "all";
+    let shuffleEnabled = localStorage.getItem("java_music_demo:shuffle") === "1";
+    const playHistory = [];
+    let shuffleBag = [];
+
+    function syncPlaybackModeButtons() {
+      const modeLabels = {
+        all: "🔁 自動連播",
+        one: "🔂 單曲循環",
+        off: "⏹ 播完停止",
+      };
+      el.btnAutoMode.textContent = modeLabels[autoMode];
+      el.btnAutoMode.classList.toggle("active", autoMode !== "off");
+
+      el.btnShuffle.textContent = shuffleEnabled ? "🔀 隨機播放：開" : "🔀 隨機播放：關";
+      el.btnShuffle.classList.toggle("active", shuffleEnabled);
+    }
+    syncPlaybackModeButtons();
+
+    function syncChannelBadge() {
+      const s = player.getState();
+      const mc = player.synth.mediaChannelActive;
+      const isPlaying = s.status === "playing";
+      const ctxBlocked =
+        isPlaying &&
+        mc?.contextState &&
+        mc.contextState !== "running" &&
+        mc.contextState !== "uninitialized";
+
+      if (ctxBlocked) {
+        el.channelBadge.classList.remove("active");
+        el.channelBadge.textContent = "🔇 點此啟用手機聲音";
+        el.channelBadge.style.cursor = "pointer";
+        return;
+      }
+
+      if (isPlaying && mc?.active) {
+        el.channelBadge.classList.add("active");
+        el.channelBadge.textContent = "🎵 系統媒體通道使用中";
+        el.channelBadge.style.cursor = "default";
+      } else if (isPlaying) {
+        el.channelBadge.classList.remove("active");
+        el.channelBadge.textContent = "🔊 播放中（點此啟用媒體通道）";
+        el.channelBadge.style.cursor = "pointer";
+      } else {
+        el.channelBadge.classList.remove("active");
+        el.channelBadge.textContent = "🔊 媒體通道：待命";
+        el.channelBadge.style.cursor = "default";
+      }
+    }
+
+    el.channelBadge.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      const p = player.synth.resume?.();
+      if (p && typeof p.then === "function") p.then(syncChannelBadge).catch(() => {});
+      syncChannelBadge();
+    });
+    player.synth.addEventListener("channelstatechange", syncChannelBadge);
+    player.synth.addEventListener("contextstatechange", syncChannelBadge);
+
+    function syncButtons() {
+      const s = player.getState();
+      const loaded = s.status !== "idle";
+      const hasSongs = cachedSongs.length > 0;
+      el.btnPlay.disabled = !loaded || s.status === "playing";
+      el.btnPause.disabled = s.status !== "playing";
+      el.btnStop.disabled = !loaded || (s.status === "ready" && s.currentTimeMs === 0);
+      el.btnPrev.disabled = !hasSongs;
+      el.btnNext.disabled = !hasSongs;
+      el.btnRandomNow.disabled = !hasSongs;
+      el.seek.disabled = !loaded;
+      el.timeTotal.textContent = formatMs(s.durationMs);
+      syncChannelBadge();
+    }
+
+    function pickNextSongId({ random = shuffleEnabled } = {}) {
+      if (!cachedSongs.length) return null;
+      if (cachedSongs.length === 1) return cachedSongs[0].id;
+
+      if (random) {
+        const poolIds = new Set(cachedSongs.map((s) => s.id));
+        shuffleBag = shuffleBag.filter((id) => poolIds.has(id) && id !== selectedSongId);
+        if (shuffleBag.length === 0) {
+          shuffleBag = cachedSongs.map((s) => s.id).filter((id) => id !== selectedSongId);
+          for (let i = shuffleBag.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [shuffleBag[i], shuffleBag[j]] = [shuffleBag[j], shuffleBag[i]];
+          }
+        }
+        return shuffleBag.pop() ?? cachedSongs[0].id;
+      }
+
+      const curIdx = cachedSongs.findIndex((s) => s.id === selectedSongId);
+      const nextIdx = curIdx >= 0 ? (curIdx + 1) % cachedSongs.length : 0;
+      return cachedSongs[nextIdx].id;
+    }
+
+    let currentVersionIndex = 0;
+
+    async function playNext({ random = shuffleEnabled } = {}) {
+      const nextId = pickNextSongId({ random });
+      if (nextId) await selectSong(nextId, true, { randomVersion: random });
+    }
+
+    async function playPrev() {
+      if (!cachedSongs.length) return;
+      while (playHistory.length > 0) {
+        const prev = playHistory.pop();
+        if (prev?.id && prev.id !== selectedSongId && cachedSongs.some((s) => s.id === prev.id)) {
+          await selectSong(prev.id, true, { recordHistory: false, versionIndex: prev.verIdx });
+          return;
+        }
+      }
+      const curIdx = cachedSongs.findIndex((s) => s.id === selectedSongId);
+      const prevIdx = curIdx > 0 ? curIdx - 1 : cachedSongs.length - 1;
+      await selectSong(cachedSongs[prevIdx].id, true, { recordHistory: false });
+    }
+
+    player.addEventListener("statechange", syncButtons);
+    player.addEventListener("ended", async () => {
+      syncButtons();
+      if (autoMode === "one") {
+        await player.seek(0);
+        await player.play();
+      } else if (autoMode === "all") {
+        await playNext();
+      } else {
+        player.releaseMediaChannel();
+        syncChannelBadge();
+      }
+    });
+
+    let selectionToken = 0;
+    async function selectSong(
+      id,
+      autoPlay = false,
+      { recordHistory = true, randomVersion = false, versionIndex = null } = {}
+    ) {
+      const token = ++selectionToken;
+      const isSameSong = selectedSongId === id;
+      const prevVerIdx = currentVersionIndex;
+      if (recordHistory && selectedSongId && !isSameSong) {
+        playHistory.push({ id: selectedSongId, verIdx: prevVerIdx });
+        if (playHistory.length > 50) playHistory.shift();
+      }
+      selectedSongId = id;
+      el.nowTitle.textContent = "載入音符中...";
+
+      try {
+        const detail = await api.getSong(id);
+        if (token !== selectionToken) return;
+        currentSongDetail = detail;
+
+        el.versionSelect.innerHTML = "";
+        currentSongDetail.versions.forEach((v, idx) => {
+          const opt = document.createElement("option");
+          opt.value = String(idx);
+          opt.textContent = `${v.name} (${v.noteCount} 音符 · ${formatMs(v.durationMs)})`;
+          el.versionSelect.appendChild(opt);
+        });
+
+        const verCount = currentSongDetail.versions.length;
+        let targetVerIdx = 0;
+        if (typeof versionIndex === "number" && versionIndex >= 0 && versionIndex < verCount) {
+          targetVerIdx = versionIndex;
+        } else if (randomVersion && verCount > 1) {
+          targetVerIdx = Math.floor(Math.random() * verCount);
+          if (isSameSong && targetVerIdx === prevVerIdx) {
+            targetVerIdx = (targetVerIdx + 1 + Math.floor(Math.random() * (verCount - 1))) % verCount;
+          }
+        }
+
+        el.versionSelect.value = String(targetVerIdx);
+        el.versionSelect.disabled = false;
+        loadVersion(targetVerIdx, autoPlay);
+      } catch (err) {
+        if (token === selectionToken) {
+          el.nowTitle.textContent = "載入曲目失敗";
+          el.nowSub.textContent = err?.message ?? String(err);
+        }
+        return;
+      }
+
+      if (!document.hidden) {
+        syncActiveSongHighlight();
+      }
+    }
+
+    function loadVersion(verIdx, autoPlay = false) {
+      if (!currentSongDetail) return;
+      currentVersionIndex = verIdx;
+      el.versionSelect.value = String(verIdx);
+      const state = player.load(currentSongDetail, verIdx, { keepMediaChannel: autoPlay });
+      el.nowTitle.textContent = currentSongDetail.title;
+      el.nowSub.textContent =
+        `分類：${currentSongDetail.categories.join("、")} · 版本：${state.version.name} · ${state.version.noteCount} 顆音符`;
+      el.seek.value = "0";
+      el.timeCurrent.textContent = "0:00";
+      syncButtons();
+      if (autoPlay) player.play();
+    }
+
+    // 歌手選擇模式：直接讀取 /api/v1/artists.json（離線／二進位降級時由 SDK 自動推導）
+    const AVATAR_HUES = [212, 174, 196, 36, 152, 24, 224, 184];
+
+    function artistAvatarStyle(name) {
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) {
+        hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+      }
+      const hue = AVATAR_HUES[Math.abs(hash) % AVATAR_HUES.length];
+      return `linear-gradient(135deg, hsl(${hue}, 58%, 40%), hsl(${hue}, 52%, 28%))`;
+    }
+
+    function artistMonogram(name) {
+      if (name === OTHER_ARTIST_LABEL) return "♪";
+      const trimmed = name.trim();
+      if (/^[\x00-\x7F]+$/.test(trimmed)) {
+        const parts = trimmed.split(/\s+/).filter(Boolean);
+        return parts.length >= 2
+          ? (parts[0][0] + parts[1][0]).toUpperCase()
+          : trimmed.slice(0, 2).toUpperCase();
+      }
+      return trimmed.slice(0, 1);
+    }
+
+    let allIndexSongs = [];
+    let artistDirectory = []; // [{ name, songs, isOther }]
+    let browseMode = localStorage.getItem("java_music_demo:browseMode") === "artist" ? "artist" : "category";
+    let selectedArtist = null;
+    let cachedSongs = [];
+
+    async function rebuildArtistDirectory() {
+      const [index, artists] = await Promise.all([api.getIndex(), api.getArtists()]);
+      allIndexSongs = index.songs ?? [];
+      const songById = new Map(allIndexSongs.map((s) => [s.id, s]));
+
+      artistDirectory = (artists ?? []).map((entry) => ({
+        name: entry.name,
+        isOther: Boolean(entry.isOther),
+        songs: (entry.songs ?? []).map((s) => songById.get(s.id) ?? {
+          ...s,
+          categories: s.categories ?? [],
+          versions: s.versions ?? [],
+        }),
+      }));
+
+      if (selectedArtist && !artistDirectory.some((a) => a.name === selectedArtist)) {
+        selectedArtist = null;
+      }
+    }
+
+    function matchesSongQuery(song, q) {
+      if (!q) return true;
+      const needle = q.toLowerCase();
+      if (song.title.toLowerCase().includes(needle)) return true;
+      if ((song.categories ?? []).some((c) => c.toLowerCase().includes(needle))) return true;
+      if ((song.versions ?? []).some((v) => v.name.toLowerCase().includes(needle))) return true;
+      return false;
+    }
+
+    function renderSongItems(items) {
+      el.songList.innerHTML = "";
+      for (const s of items) {
+        const btn = document.createElement("button");
+        btn.className = "song-item" + (s.id === selectedSongId ? " active" : "");
+        btn.dataset.songId = s.id;
+        btn.type = "button";
+        const t = document.createElement("span");
+        t.className = "song-title";
+        t.textContent = s.title;
+        const m = document.createElement("span");
+        m.className = "song-meta";
+        m.textContent = `${s.categories.join(" / ")} · ${s.versions.map((v) => v.name).join(", ")}`;
+        btn.append(t, m);
+        btn.addEventListener("click", () => {
+          player.unlockMediaChannel();
+          selectSong(s.id, true);
+        });
+        el.songList.appendChild(btn);
+        if (s.id === selectedSongId) {
+          btn.scrollIntoView({ block: "nearest" });
+        }
+      }
+    }
+
+    function syncActiveSongHighlight() {
+      const nodes = el.songList.querySelectorAll(".song-item");
+      for (const node of nodes) {
+        const isCurrent = node.dataset.songId === selectedSongId;
+        node.classList.toggle("active", isCurrent);
+        if (isCurrent) {
+          node.scrollIntoView({ block: "nearest" });
+        }
+      }
+    }
+
+    function syncBrowseTabs() {
+      const isArtist = browseMode === "artist";
+      el.tabModeCategory.classList.toggle("active", !isArtist);
+      el.tabModeCategory.setAttribute("aria-selected", String(!isArtist));
+      el.tabModeArtist.classList.toggle("active", isArtist);
+      el.tabModeArtist.setAttribute("aria-selected", String(isArtist));
+      el.category.hidden = isArtist;
+      el.search.placeholder = isArtist
+        ? selectedArtist
+          ? `在 ${selectedArtist} 中搜尋歌名或編曲者...`
+          : "搜尋歌手或歌名..."
+        : "搜尋歌名、歌手、分類或編曲者...";
+    }
+
+    async function renderSongList() {
+      syncBrowseTabs();
+      const q = el.search.value.trim();
+
+      if (browseMode === "artist") {
+        if (!artistDirectory.length) {
+          await rebuildArtistDirectory();
+        }
+
+        if (!selectedArtist) {
+          el.artistBar.hidden = true;
+          el.artistGrid.hidden = false;
+          el.songList.hidden = true;
+          el.artistGrid.innerHTML = "";
+
+          const qLower = q.toLowerCase();
+          const matchedArtists = [];
+          const matchingPoolSongs = [];
+
+          for (const entry of artistDirectory) {
+            const nameHit = !qLower || entry.name.toLowerCase().includes(qLower);
+            const matchedSongs = qLower
+              ? entry.songs.filter((s) => nameHit || matchesSongQuery(s, qLower))
+              : entry.songs;
+            if (!nameHit && matchedSongs.length === 0) continue;
+            matchedArtists.push({ entry, matchedSongs, nameHit });
+            matchingPoolSongs.push(...matchedSongs);
+          }
+
+          cachedSongs = matchingPoolSongs.length > 0 ? matchingPoolSongs : allIndexSongs;
+          const namedCount = matchedArtists.filter((x) => !x.entry.isOther).length;
+          el.songCount.textContent = q
+            ? `符合 ${matchedArtists.length} 組歌手（${matchingPoolSongs.length} 首）`
+            : `共 ${namedCount} 位歌手 · 點擊選擇曲目`;
+
+          for (const { entry, matchedSongs } of matchedArtists) {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "artist-card";
+            const avatar = document.createElement("span");
+            avatar.className = "artist-avatar";
+            avatar.style.background = artistAvatarStyle(entry.name);
+            avatar.textContent = artistMonogram(entry.name);
+
+            const info = document.createElement("span");
+            info.className = "artist-info";
+            const nameEl = document.createElement("span");
+            nameEl.className = "artist-name";
+            nameEl.textContent = entry.name;
+            const countEl = document.createElement("span");
+            countEl.className = "artist-count";
+            countEl.textContent =
+              q && matchedSongs.length !== entry.songs.length
+                ? `符合 ${matchedSongs.length} / ${entry.songs.length} 首`
+                : `${entry.songs.length} 首`;
+
+            info.append(nameEl, countEl);
+            card.append(avatar, info);
+            card.addEventListener("click", () => {
+              selectedArtist = entry.name;
+              el.search.value = "";
+              renderSongList();
+            });
+            el.artistGrid.appendChild(card);
+          }
+          syncButtons();
+          return;
+        }
+
+        // 已選定歌手：顯示該歌手曲目清單，連播／隨機將鎖定此歌手曲庫
+        const entry = artistDirectory.find((a) => a.name === selectedArtist);
+        const items = (entry?.songs ?? []).filter((s) => matchesSongQuery(s, q));
+        cachedSongs = items;
+
+        el.artistBar.hidden = false;
+        el.artistActiveName.textContent = `${selectedArtist} (${items.length} 首)`;
+        el.artistGrid.hidden = true;
+        el.songList.hidden = false;
+        el.songCount.textContent = `歌手模式 · 顯示 ${items.length} 首曲目`;
+        renderSongItems(items);
+        syncButtons();
+        return;
+      }
+
+      // 分類選歌模式
+      el.artistBar.hidden = true;
+      el.artistGrid.hidden = true;
+      el.songList.hidden = false;
+
+      const items = await api.searchSongs(q, {
+        category: el.category.value || undefined,
+      });
+      cachedSongs = items;
+      el.songCount.textContent = `顯示 ${items.length} 首曲目`;
+      renderSongItems(items);
+      syncButtons();
+    }
+
+    // 綁定控制元件（播歌前先於手勢內同步解鎖系統媒體通道）
+    el.tabModeCategory.addEventListener("click", () => {
+      browseMode = "category";
+      localStorage.setItem("java_music_demo:browseMode", browseMode);
+      renderSongList();
+    });
+    el.tabModeArtist.addEventListener("click", () => {
+      browseMode = "artist";
+      localStorage.setItem("java_music_demo:browseMode", browseMode);
+      renderSongList();
+    });
+    el.btnArtistBack.addEventListener("click", () => {
+      selectedArtist = null;
+      el.search.value = "";
+      renderSongList();
+    });
+    el.btnArtistPlay.addEventListener("click", () => {
+      if (!cachedSongs.length) return;
+      player.unlockMediaChannel();
+      const target = shuffleEnabled
+        ? cachedSongs[Math.floor(Math.random() * cachedSongs.length)]
+        : cachedSongs[0];
+      if (target) selectSong(target.id, true, { randomVersion: shuffleEnabled });
+    });
+    el.search.addEventListener("input", renderSongList);
+    el.category.addEventListener("change", renderSongList);
+    el.versionSelect.addEventListener("change", () => {
+      player.unlockMediaChannel();
+      loadVersion(Number(el.versionSelect.value), true);
+    });
+    el.btnPrev.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      playPrev();
+    });
+    el.btnPlay.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      player.play();
+    });
+    el.btnPause.addEventListener("click", () => player.pause());
+    el.btnStop.addEventListener("click", () => player.stop());
+    el.btnNext.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      playNext();
+    });
+    el.btnRandomNow.addEventListener("click", () => {
+      player.unlockMediaChannel();
+      playNext({ random: true });
+    });
+    el.btnAutoMode.addEventListener("click", () => {
+      autoMode = AUTO_MODES[(AUTO_MODES.indexOf(autoMode) + 1) % AUTO_MODES.length];
+      localStorage.setItem("java_music_demo:autoMode", autoMode);
+      syncPlaybackModeButtons();
+    });
+    el.btnShuffle.addEventListener("click", () => {
+      shuffleEnabled = !shuffleEnabled;
+      localStorage.setItem("java_music_demo:shuffle", shuffleEnabled ? "1" : "0");
+      syncPlaybackModeButtons();
+    });
+
+    // 手機版 PWA 安裝提示與 Standalone 狀態偵測
+    let deferredInstallPrompt = null;
+    function refreshInstallState() {
+      const isStandalone =
+        window.matchMedia?.("(display-mode: standalone)").matches ||
+        window.navigator.standalone === true;
+      el.btnInstall.hidden = isStandalone;
+      el.installedBadge.hidden = !isStandalone;
+    }
+    refreshInstallState();
+
+    window.addEventListener("beforeinstallprompt", (ev) => {
+      ev.preventDefault();
+      deferredInstallPrompt = ev;
+      refreshInstallState();
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      refreshInstallState();
+    });
+
+    el.btnInstall.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try {
+          await deferredInstallPrompt.userChoice;
+        } finally {
+          deferredInstallPrompt = null;
+          refreshInstallState();
+        }
+        return;
+      }
+      if (typeof el.installDialog.showModal === "function") {
+        el.installDialog.showModal();
+      } else {
+        alert("請使用瀏覽器「分享 → 加入主畫面」或「選單 → 安裝應用程式」安裝到手機。");
+      }
+    });
+    el.btnCloseInstall.addEventListener("click", () => el.installDialog.close());
+
+    if (
+      "serviceWorker" in navigator &&
+      (location.protocol === "https:" ||
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1")
+    ) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    // 離線狀態提示與手機本機快取管理
+    const DATA_CACHE_NAME = "java-music-data-v1";
+    const SAMPLE_CACHE_NAME = "java-music-samples-v1";
+
+    function syncOnlineBadge() {
+      el.offlineBadge.hidden = navigator.onLine !== false;
+    }
+    syncOnlineBadge();
+    window.addEventListener("online", syncOnlineBadge);
+    window.addEventListener("offline", syncOnlineBadge);
+
+    async function inspectCacheStatus() {
+      if (!("caches" in window)) {
+        el.cacheLibStatus.textContent = "瀏覽器不支援";
+        el.cacheSongsStatus.textContent = "—";
+        el.cacheSamplesStatus.textContent = `${player.synth.sampleProgress.loaded}/${player.synth.sampleProgress.total}`;
+        el.cacheStorageStatus.textContent = "僅記憶體快取";
+        return;
+      }
+
+      try {
+        const dataCache = await caches.open(DATA_CACHE_NAME);
+        const dataKeys = await dataCache.keys();
+        const hasBin = dataKeys.some((r) => r.url.endsWith("/songs_java.bin.gz"));
+        const songCount = dataKeys.filter((r) => r.url.includes("/api/v1/songs/")).length;
+
+        const sampleCache = await caches.open(SAMPLE_CACHE_NAME);
+        const sampleKeys = await sampleCache.keys();
+        const mp3Count = sampleKeys.filter((r) => r.url.includes("/audio/salamander/")).length;
+
+        el.cacheLibStatus.textContent = hasBin ? "✅ 已離線下載" : "未下載";
+        el.cacheSongsStatus.textContent = `${songCount} 首`;
+        el.cacheSamplesStatus.textContent = `${Math.max(mp3Count, player.synth.sampleProgress.loaded)} / ${player.synth.sampleProgress.total} 組`;
+
+        if (navigator.storage?.estimate) {
+          const est = await navigator.storage.estimate();
+          const usedMb = ((est.usage ?? 0) / (1024 * 1024)).toFixed(2);
+          const persisted = (await navigator.storage.persisted?.()) ? "（永久保護）" : "";
+          el.cacheStorageStatus.textContent = `${usedMb} MB ${persisted}`.trim();
+        } else {
+          el.cacheStorageStatus.textContent = hasBin ? "約 4.5 MB" : "未知";
+        }
+
+        el.btnCache.textContent = hasBin ? "💾 已快取離線" : "💾 離線快取";
+      } catch {
+        el.cacheStorageStatus.textContent = "無法讀取";
+      }
+    }
+
+    async function downloadFullOfflineCache() {
+      el.btnCacheAll.disabled = true;
+      el.btnCheckUpdate.disabled = true;
+      el.btnClearCache.disabled = true;
+      el.cacheProgressFill.style.width = "8%";
+      el.cacheProgressText.textContent = "正在請求手機持久化儲存權限...";
+
+      try {
+        await navigator.storage?.persist?.();
+        const dataCache = "caches" in window ? await caches.open(DATA_CACHE_NAME) : null;
+
+        const coreFiles = [
+          "./api/v1/manifest.json",
+          "./api/v1/index.json",
+          "./api/v1/categories.json",
+          "./api/v1/artists.json",
+        ];
+        for (let i = 0; i < coreFiles.length; i++) {
+          el.cacheProgressText.textContent = `正在快取曲庫索引 (${i + 1}/${coreFiles.length})...`;
+          const res = await fetch(coreFiles[i], { cache: "no-cache" });
+          if (res.ok && dataCache) {
+            await dataCache.put(coreFiles[i], res.clone());
+          }
+          el.cacheProgressFill.style.width = `${15 + i * 7}%`;
+        }
+
+        el.cacheProgressText.textContent = "正在下載完整壓縮曲庫 (songs_java.bin.gz)...";
+        const binRes = await fetch("./songs_java.bin.gz", { cache: "no-cache" });
+        if (binRes.ok && dataCache) {
+          await dataCache.put("./songs_java.bin.gz", binRes.clone());
+        }
+        el.cacheProgressFill.style.width = "55%";
+
+        el.cacheProgressText.textContent = "正在快取 30 組 Yamaha C5 原聲鋼琴取樣...";
+        await player.synth.preloadSamples({
+          onProgress: (p) => {
+            const pct = 55 + Math.round((p.loaded / p.total) * 45);
+            el.cacheProgressFill.style.width = `${pct}%`;
+            el.cacheProgressText.textContent = `正在快取鋼琴取樣 (${p.loaded}/${p.total})...`;
+          },
+        });
+
+        el.cacheProgressFill.style.width = "100%";
+        el.cacheProgressText.textContent = "✅ 全部曲庫與原聲鋼琴已離線快取完成，斷網也可播放！";
+        await inspectCacheStatus();
+      } catch (err) {
+        el.cacheProgressText.textContent = `快取下載失敗：${err.message}`;
+      } finally {
+        el.btnCacheAll.disabled = false;
+        el.btnCheckUpdate.disabled = false;
+        el.btnClearCache.disabled = false;
+      }
+    }
+
+    el.btnCache.addEventListener("click", async () => {
+      await inspectCacheStatus();
+      if (typeof el.cacheDialog.showModal === "function") {
+        el.cacheDialog.showModal();
+      }
+    });
+    el.btnCloseCache.addEventListener("click", () => el.cacheDialog.close());
+    el.btnCacheAll.addEventListener("click", () => downloadFullOfflineCache());
+
+    el.btnCheckUpdate.addEventListener("click", async () => {
+      el.btnCheckUpdate.disabled = true;
+      el.cacheProgressText.textContent = "正在向伺服器檢查曲庫版本...";
+      try {
+        const res = await api.checkForUpdates();
+        if (res.updated) {
+          el.cacheProgressText.textContent = "發現新版本曲庫！正在重新同步目錄...";
+          await rebuildArtistDirectory();
+          await renderSongList();
+          if ("caches" in window) {
+            const dataCache = await caches.open(DATA_CACHE_NAME);
+            const hasBin = (await dataCache.keys()).some((r) => r.url.endsWith("/songs_java.bin.gz"));
+            if (hasBin) {
+              const binRes = await fetch("./songs_java.bin.gz", { cache: "no-cache" });
+              if (binRes.ok) await dataCache.put("./songs_java.bin.gz", binRes.clone());
+            }
+          }
+          el.cacheProgressText.textContent = `✅ 已更新至最新曲庫（${res.manifest.counts.songs} 首曲目）`;
+        } else {
+          el.cacheProgressText.textContent = `✅ 目前已是最新曲庫（${res.manifest.counts.songs} 首曲目）`;
+        }
+        await inspectCacheStatus();
+      } catch (err) {
+        el.cacheProgressText.textContent = `檢查更新失敗（可能處於離線狀態）：${err.message}`;
+      } finally {
+        el.btnCheckUpdate.disabled = false;
+      }
+    });
+
+    el.btnClearCache.addEventListener("click", async () => {
+      el.btnClearCache.disabled = true;
+      try {
+        api.clearCache();
+        if ("caches" in window) {
+          await caches.delete(DATA_CACHE_NAME);
+          await caches.delete(SAMPLE_CACHE_NAME);
+        }
+        el.cacheProgressFill.style.width = "0%";
+        el.cacheProgressText.textContent = "已清除本機曲庫與音色快取（偏好設定已保留）。";
+        await inspectCacheStatus();
+      } finally {
+        el.btnClearCache.disabled = false;
+      }
+    });
+
+    inspectCacheStatus();
+
+    const btnToggleMixer = document.getElementById("btnToggleMixer");
+    const mixerPanel = document.getElementById("mixerPanel");
+    if (btnToggleMixer && mixerPanel) {
+      btnToggleMixer.addEventListener("click", () => {
+        const collapsed = mixerPanel.classList.toggle("mobile-collapsed");
+        btnToggleMixer.classList.toggle("active", !collapsed);
+        btnToggleMixer.setAttribute("aria-expanded", String(!collapsed));
+      });
+    }
+
+    const popoverMenus = [...document.querySelectorAll("details.popover-menu")];
+    for (const menu of popoverMenus) {
+      menu.addEventListener("toggle", () => {
+        if (!menu.open) return;
+        for (const other of popoverMenus) {
+          if (other !== menu) other.open = false;
+        }
+      });
+    }
+    document.addEventListener("click", (ev) => {
+      for (const menu of popoverMenus) {
+        if (menu.open && !menu.contains(ev.target)) {
+          menu.open = false;
+        }
+      }
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      for (const menu of popoverMenus) menu.open = false;
+    });
+
+    el.seek.addEventListener("input", () => {
+      isSeeking = true;
+      syncRangeFill(el.seek);
+      const dur = player.getState().durationMs;
+      el.timeCurrent.textContent = formatMs((Number(el.seek.value) / 1000) * dur);
+    });
+    el.seek.addEventListener("change", async () => {
+      const dur = player.getState().durationMs;
+      await player.seek((Number(el.seek.value) / 1000) * dur);
+      syncRangeFill(el.seek);
+      isSeeking = false;
+    });
+
+    el.tempo.addEventListener("input", () => {
+      const v = Number(el.tempo.value);
+      el.tempoVal.textContent = `${v.toFixed(2)}x`;
+      syncRangeFill(el.tempo);
+      player.setTempo(v);
+    });
+    el.transpose.addEventListener("input", () => {
+      const v = Number(el.transpose.value);
+      el.transposeVal.textContent = v > 0 ? `+${v}` : String(v);
+      syncRangeFill(el.transpose);
+      player.setTranspose(v);
+    });
+    el.tone.addEventListener("input", () => {
+      const v = Number(el.tone.value);
+      el.toneVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.tone);
+      player.setTone(v);
+    });
+    el.sustain.addEventListener("input", () => {
+      const v = Number(el.sustain.value);
+      el.sustainVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.sustain);
+      player.setSustain(v);
+    });
+    el.volume.addEventListener("input", () => {
+      const v = Number(el.volume.value);
+      el.volumeVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.volume);
+      player.setVolume(v);
+    });
+    el.reverb.addEventListener("input", () => {
+      const v = Number(el.reverb.value);
+      el.reverbVal.textContent = `${Math.round(v * 100)}%`;
+      syncRangeFill(el.reverb);
+      player.setReverb(v);
+    });
+
+    [el.seek, el.tempo, el.transpose, el.tone, el.sustain, el.volume, el.reverb].forEach(syncRangeFill);
+
+    function updateSampleBadge() {
+      const p = player.synth.sampleProgress;
+      if (p.ready) {
+        el.sampleBadge.textContent = `🎹 Yamaha C5 原聲鋼琴已就緒 (${p.loaded}/${p.total})`;
+        el.sampleBadge.classList.add("active");
+      } else if (p.loaded > 0) {
+        el.sampleBadge.textContent = `🎹 原聲取樣載入中 (${p.loaded}/${p.total})`;
+      }
+    }
+    player.synth.addEventListener("sampleloadprogress", updateSampleBadge);
+    player.synth.addEventListener("sampleready", updateSampleBadge);
+    updateSampleBadge();
+
+    // 初始化曲庫
+    requestAnimationFrame(drawLoop);
+    try {
+      const manifest = await api.getManifest();
+      el.status.textContent =
+        `API v${manifest.apiVersion} · ${manifest.counts.categories} 分類 · ` +
+        `${manifest.counts.songs} 曲目 · ${manifest.counts.versions} 版本 · ` +
+        `${manifest.counts.notes.toLocaleString()} 音符`;
+
+      const cats = await api.getCategories();
+      for (const c of cats) {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        opt.textContent = `${c.name} (${c.songCount})`;
+        el.category.appendChild(opt);
+      }
+
+      await rebuildArtistDirectory();
+      await renderSongList();
+      // 預設載入第一首（不自動播，等待使用者點擊播放以通過瀏覽器音訊政策）
+      const pool = allIndexSongs.length ? allIndexSongs : cachedSongs;
+      const defaultHit = pool.find((s) => s.title === "晴天") ?? pool[0];
+      if (defaultHit) await selectSong(defaultHit.id, false);
+    } catch (err) {
+      el.status.textContent = `載入曲庫失敗：${err.message}`;
+    }
+  </script>
+</body>
+</html>
