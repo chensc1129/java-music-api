@@ -1859,6 +1859,10 @@
 
     // Canvas 繪製即時瀑布流鋼琴捲簾 + 88 鍵立體鍵盤
     function drawLoop() {
+      if (document.hidden) {
+        requestAnimationFrame(drawLoop);
+        return;
+      }
       const canvas = el.roll;
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
