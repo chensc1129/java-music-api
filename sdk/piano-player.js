@@ -184,6 +184,58 @@ function createNearSilentWavBlobUrl(durationSec = 12, sampleRate = 44100) {
 }
 
 /**
+ * 將 OfflineAudioContext 產出的 AudioBuffer 編碼為 16-bit PCM WAV Blob
+ * 預設用於背景播放模式，交由手機系統原生 <audio> 硬體管線播放，關螢幕零卡頓。
+ */
+export function audioBufferToWavBlob(audioBuffer) {
+  const numChannels = Math.min(2, audioBuffer.numberOfChannels || 1);
+  const sampleRate = audioBuffer.sampleRate || 22050;
+  const numFrames = audioBuffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const dataSize = numFrames * blockAlign;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeAscii = (offset, str) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, "data");
+  view.setUint32(40, dataSize, true);
+
+  const channels = [];
+  for (let ch = 0; ch < numChannels; ch += 1) {
+    channels.push(audioBuffer.getChannelData(ch));
+  }
+
+  let offset = 44;
+  for (let i = 0; i < numFrames; i += 1) {
+    for (let ch = 0; ch < numChannels; ch += 1) {
+      const s = clamp(channels[ch][i] ?? 0, -1, 1);
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+
+/**
  * 原聲平台鋼琴取樣與合成引擎
  */
 export class PianoSynthesizer extends EventTarget {
@@ -198,6 +250,7 @@ export class PianoSynthesizer extends EventTarget {
     this._tone = clamp(options.tone ?? 0.48, 0, 1); // 0=極溫潤柔音踏板, 0.5=標準原聲鋼琴, 1=明亮演奏廳
     this._sustain = clamp(options.sustain ?? 0.45, 0, 1); // 自然延音程度
     this._maxVoices = options.maxVoices ?? 96;
+    this._latencyHint = options.latencyHint ?? "playback";
     this._fetchImpl = options.fetchImpl ?? globalThis.fetch?.bind(globalThis);
 
     this._occupyMediaChannel = options.occupyMediaChannel !== false;
@@ -312,7 +365,11 @@ export class PianoSynthesizer extends EventTarget {
       if (!AudioCtx) {
         throw new Error("此環境不支援 Web Audio API");
       }
-      this._ctx = new AudioCtx();
+      try {
+        this._ctx = new AudioCtx({ latencyHint: this._latencyHint });
+      } catch {
+        this._ctx = new AudioCtx();
+      }
     }
     if (!this._initialized) {
       this._initAudioGraph(this._ctx);
@@ -459,7 +516,7 @@ export class PianoSynthesizer extends EventTarget {
         try {
           audioEl.currentTime = 0;
           const p = audioEl.play();
-          if (p && typeof p.catch === "function") p.catch(() => {});
+          if (p && typeof p.catch === "function") p.catch(() => { });
         } catch {
           // 忽略重啟例外
         }
@@ -551,7 +608,7 @@ export class PianoSynthesizer extends EventTarget {
     if (ctx.state !== "running" && typeof ctx.resume === "function") {
       try {
         const p = ctx.resume();
-        if (p && typeof p.catch === "function") p.catch(() => {});
+        if (p && typeof p.catch === "function") p.catch(() => { });
       } catch {
         // 忽略預解鎖錯誤
       }
@@ -579,7 +636,7 @@ export class PianoSynthesizer extends EventTarget {
       !this._preloadPromise &&
       typeof this._fetchImpl === "function"
     ) {
-      this.preloadSamples().catch(() => {});
+      this.preloadSamples().catch(() => { });
     }
 
     return ctx;
@@ -914,7 +971,7 @@ export class PianoSynthesizer extends EventTarget {
   setEngineMode(mode) {
     this._engineMode = mode === "synth" ? "synth" : "sample";
     if (this._engineMode === "sample" && this._sampleBuffers.size === 0 && typeof window !== "undefined") {
-      this.preloadSamples().catch(() => {});
+      this.preloadSamples().catch(() => { });
     }
   }
 
@@ -933,8 +990,23 @@ export class PianoSynthesizer extends EventTarget {
     }
 
     if (this._activeVoices.size >= this._maxVoices) {
-      const oldest = this._activeVoices.values().next().value;
-      if (oldest) oldest.releaseAt(startTime, 0.03);
+      const now = ctx.currentTime;
+      let victim = null;
+      for (const v of this._activeVoices) {
+        if (v.isReleased) {
+          victim = v;
+          break;
+        }
+        if (!victim && (v.startTime ?? 0) <= now) {
+          victim = v;
+        }
+      }
+      if (!victim) {
+        victim = this._activeVoices.values().next().value;
+      }
+      if (victim) {
+        victim.releaseAt(now, 0.03);
+      }
     }
 
     const sampleHit = this._engineMode === "sample" ? this._findClosestSample(midi) : null;
@@ -1010,6 +1082,10 @@ export class PianoSynthesizer extends EventTarget {
 
     let released = false;
     const voice = {
+      startTime,
+      get isReleased() {
+        return released;
+      },
       releaseAt: (time, tau = 0.03) => {
         if (released) return;
         released = true;
@@ -1143,6 +1219,10 @@ export class PianoSynthesizer extends EventTarget {
 
     let released = false;
     const voice = {
+      startTime,
+      get isReleased() {
+        return released;
+      },
       releaseAt: (time, tau = 0.03) => {
         if (released) return;
         released = true;
@@ -1152,7 +1232,7 @@ export class PianoSynthesizer extends EventTarget {
             ampGain.gain.setValueAtTime(0, time);
             osc1.stop(time);
             osc2.stop(time);
-            try { thumpSrc.stop(time); } catch {}
+            try { thumpSrc.stop(time); } catch { }
             return;
           }
           ampGain.gain.cancelScheduledValues(time);
@@ -1189,6 +1269,197 @@ export class PianoSynthesizer extends EventTarget {
     return voice;
   }
 
+  /**
+   * 使用 OfflineAudioContext 將整首曲目預渲染為單聲道 AudioBuffer（預設 22.05kHz，省記憶體且渲染快）
+   * 優先使用已載入的 Yamaha C5 取樣，未載入時自動改用溫潤合成鋼琴引擎。
+   */
+  async renderNotesToBuffer({
+    notes,
+    durationMs,
+    tempo = 1.0,
+    transpose = 0,
+    sampleRate = 22050,
+    tailSec = 2.2,
+  } = {}) {
+    const OfflineCtx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+    if (!OfflineCtx) {
+      throw new Error("此瀏覽器不支援 OfflineAudioContext 離線渲染");
+    }
+    if (!Array.isArray(notes) || notes.length === 0) {
+      throw new Error("沒有可渲染的音符資料");
+    }
+
+    const safeTempo = clamp(tempo, 0.25, 2.0);
+    const totalSec = Math.max(0.5, (durationMs / 1000) / safeTempo + tailSec);
+    const frameCount = Math.ceil(totalSec * sampleRate);
+    const offlineCtx = new OfflineCtx(1, frameCount, sampleRate);
+
+    // 建立與即時引擎一致的母帶 EQ + 殘響 + 壓縮鏈
+    const eqWarmth = offlineCtx.createBiquadFilter();
+    eqWarmth.type = "lowshelf";
+    eqWarmth.frequency.value = 210;
+    eqWarmth.gain.value = 2.4;
+
+    const eqPresence = offlineCtx.createBiquadFilter();
+    eqPresence.type = "peaking";
+    eqPresence.frequency.value = 3150;
+    eqPresence.Q.value = 1.05;
+    eqPresence.gain.value = -6.5 + this._tone * 6.0;
+
+    const eqHighShelf = offlineCtx.createBiquadFilter();
+    eqHighShelf.type = "highshelf";
+    eqHighShelf.frequency.value = 5600;
+    eqHighShelf.gain.value = -8.0 + this._tone * 8.5;
+
+    const dryGain = offlineCtx.createGain();
+    dryGain.gain.value = 1 - this._reverbMix * 0.3;
+
+    const wetGain = offlineCtx.createGain();
+    wetGain.gain.value = this._reverbMix;
+
+    const convolver = offlineCtx.createConvolver();
+    convolver.buffer = createHallImpulseResponse(offlineCtx, 1.5, 3.6);
+
+    const compressor = offlineCtx.createDynamicsCompressor();
+    compressor.threshold.value = -15;
+    compressor.knee.value = 20;
+    compressor.ratio.value = 3.8;
+    compressor.attack.value = 0.005;
+    compressor.release.value = 0.2;
+
+    const masterGain = offlineCtx.createGain();
+    masterGain.gain.value = clamp(this._volume, 0, 1.5);
+
+    const voiceBus = offlineCtx.createGain();
+    voiceBus.gain.value = 1.0;
+
+    voiceBus.connect(eqWarmth);
+    eqWarmth.connect(eqPresence);
+    eqPresence.connect(eqHighShelf);
+    eqHighShelf.connect(dryGain);
+    eqHighShelf.connect(convolver);
+    convolver.connect(wetGain);
+    dryGain.connect(compressor);
+    wetGain.connect(compressor);
+    compressor.connect(masterGain);
+    masterGain.connect(offlineCtx.destination);
+
+    // 準備離線合成備援波表（單一取樣缺失時使用）
+    const waves = {
+      bass: createPianoWave(offlineCtx, [1.0, 0.68, 0.44, 0.26, 0.16, 0.09, 0.05, 0.025]),
+      mid: createPianoWave(offlineCtx, [1.0, 0.42, 0.18, 0.07, 0.025]),
+      highMid: createPianoWave(offlineCtx, [1.0, 0.22, 0.05]),
+      treble: createPianoWave(offlineCtx, [1.0, 0.09]),
+    };
+
+    const startLeadSec = 0.02;
+    const activeByPitch = new Map();
+    const brightnessScale = 0.65 + this._tone * 0.75;
+
+    for (let i = 0; i < notes.length; i += 1) {
+      const n = notes[i];
+      const startTime = startLeadSec + Math.max(0, (n.startTimeMs / 1000) / safeTempo);
+      const durationSec = Math.max(0.06, (n.durationMs / 1000) / safeTempo);
+      const midi = clamp(Math.round(n.pitch + transpose), 21, 108);
+      const velNorm = clamp((n.velocity ?? 80) / 127, 0.03, 1);
+      const regComp = registerGainCompensation(midi);
+
+      // 同音重複擊弦平滑淡出前一顆
+      const prev = activeByPitch.get(midi);
+      if (prev && startTime > prev.startTime) {
+        try {
+          prev.gain.gain.cancelScheduledValues(startTime);
+          prev.gain.gain.setTargetAtTime(0.0001, startTime, 0.028);
+          prev.stop(startTime + 0.16);
+        } catch {
+          // 忽略排程邊界
+        }
+      }
+
+      const sampleHit = this._engineMode === "sample" ? this._findClosestSample(midi) : null;
+      if (sampleHit) {
+        const src = offlineCtx.createBufferSource();
+        src.buffer = sampleHit.buffer;
+        const semitoneDiff = midi - sampleHit.sampleMidi;
+        const rate = semitoneDiff !== 0 ? Math.pow(2, semitoneDiff / 12) : 1;
+        if (semitoneDiff !== 0) {
+          src.playbackRate.setValueAtTime(rate, startTime);
+        }
+
+        const filter = offlineCtx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.Q.setValueAtTime(0.5, startTime);
+        const freq = midiToFreq(midi);
+        const maxTrebleCutoff = midi > 76 ? 5800 + this._tone * 3600 : 12000;
+        filter.frequency.setValueAtTime(
+          clamp(freq * (1.8 + Math.pow(velNorm, 1.2) * 7.5) * brightnessScale, 380, maxTrebleCutoff),
+          startTime
+        );
+
+        const minRingSec = midi >= 89 ? 0.65 : 0.16 + this._sustain * 0.42;
+        const holdSec = clamp(Math.max(durationSec, minRingSec), 0.12, 10.0);
+        const noteOffTime = startTime + holdSec;
+        const releaseTau = midi >= 89 ? 0.34 : 0.12 + this._sustain * 0.24;
+        const stopTime = Math.min(
+          startTime + sampleHit.buffer.duration / rate,
+          noteOffTime + releaseTau * 5.5
+        );
+
+        const ampGain = offlineCtx.createGain();
+        const noteGain = Math.pow(velNorm, 1.65) * 0.92 * regComp;
+        ampGain.gain.setValueAtTime(0.0001, startTime);
+        ampGain.gain.linearRampToValueAtTime(noteGain, startTime + 0.0025);
+        ampGain.gain.setTargetAtTime(0.0001, noteOffTime, releaseTau);
+
+        src.connect(filter);
+        filter.connect(ampGain);
+        ampGain.connect(voiceBus);
+
+        src.start(startTime);
+        src.stop(Math.max(startTime + 0.05, stopTime));
+        activeByPitch.set(midi, {
+          startTime,
+          gain: ampGain,
+          stop: (t) => src.stop(Math.max(startTime + 0.04, t)),
+        });
+      } else {
+        const freq = midiToFreq(midi);
+        const wave =
+          midi < 48 ? waves.bass : midi < 68 ? waves.mid : midi < 82 ? waves.highMid : waves.treble;
+        const osc = offlineCtx.createOscillator();
+        osc.setPeriodicWave(wave);
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        const tNorm = (midi - 21) / 87;
+        const naturalDecaySec = 4.8 * Math.pow(0.18, tNorm);
+        const minRingSec = midi >= 89 ? 0.55 : 0.16 + this._sustain * 0.35;
+        const holdSec = clamp(Math.max(durationSec, minRingSec), 0.1, 8.0);
+        const noteOffTime = startTime + holdSec;
+        const releaseTau = midi >= 89 ? 0.24 : 0.1 + this._sustain * 0.18;
+        const stopTime = noteOffTime + releaseTau * 5.2;
+
+        const ampGain = offlineCtx.createGain();
+        const peakGain = Math.pow(velNorm, 1.6) * 0.34 * regComp;
+        ampGain.gain.setValueAtTime(0.0001, startTime);
+        ampGain.gain.linearRampToValueAtTime(peakGain, startTime + 0.006);
+        ampGain.gain.setTargetAtTime(0.0001, startTime + 0.008, naturalDecaySec * 0.38);
+        ampGain.gain.setTargetAtTime(0.0001, noteOffTime, releaseTau);
+
+        osc.connect(ampGain);
+        ampGain.connect(voiceBus);
+        osc.start(startTime);
+        osc.stop(Math.max(startTime + 0.05, stopTime));
+        activeByPitch.set(midi, {
+          startTime,
+          gain: ampGain,
+          stop: (t) => osc.stop(Math.max(startTime + 0.04, t)),
+        });
+      }
+    }
+
+    return offlineCtx.startRendering();
+  }
+
   stopAll() {
     if (!this._ctx) return;
     const now = this._ctx.currentTime;
@@ -1209,7 +1480,18 @@ export class MusicPlayer extends EventTarget {
     this.synth = options.synthesizer ?? new PianoSynthesizer(options);
     this._lookaheadSec = options.lookaheadSec ?? 0.16;
     this._backgroundLookaheadSec = options.backgroundLookaheadSec ?? 4.0;
+    this._maxLateSec = options.maxLateSec ?? 0.15;
     this._scheduleIntervalMs = options.scheduleIntervalMs ?? 25;
+    this._backgroundScheduleIntervalMs = options.backgroundScheduleIntervalMs ?? Math.max(this._scheduleIntervalMs, 250);
+    this._backgroundRenderMode = options.backgroundRenderMode === true;
+    this._bgSampleRate = options.backgroundRenderSampleRate ?? 22050;
+    this._bgRenderStatus = "idle"; // "idle" | "rendering" | "ready" | "error"
+    this._bgRenderError = null;
+    this._bgRenderKey = null;
+    this._bgRenderUrl = null;
+    this._bgRenderPromise = null;
+    this._bgAudioEl = null;
+    this._bgAudioActive = false;
     this._enableMediaSession = options.mediaSession !== false;
     this._album = options.album ?? "Java Music 鋼琴曲庫";
     this._artwork = Array.isArray(options.artwork) ? options.artwork : [];
@@ -1235,12 +1517,12 @@ export class MusicPlayer extends EventTarget {
 
     if (typeof this.synth?.addEventListener === "function") {
       this.synth.addEventListener("channelinterrupted", () => {
-        if (this._status === "playing") {
+        if (this._status === "playing" && !this._bgAudioActive) {
           this.pause();
         }
       });
       this.synth.addEventListener("channelheartbeat", () => {
-        if (this._status === "playing") {
+        if (this._status === "playing" && !this._bgAudioActive) {
           this._schedulerTick();
         }
       });
@@ -1249,14 +1531,20 @@ export class MusicPlayer extends EventTarget {
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       this._onVisibilityChange = () => {
         if (this._status !== "playing") return;
+        if (this._bgAudioActive) {
+          this._updateMediaSessionPosition(true);
+          return;
+        }
         if (document.hidden) {
           if (!this.synth.mediaChannelActive?.active) {
             this.synth.acquireMediaChannel?.();
           }
+          this._startSchedulerTimer();
           this._schedulerTick();
         } else {
           const p = this.synth.resume?.();
-          if (p && typeof p.catch === "function") p.catch(() => {});
+          if (p && typeof p.catch === "function") p.catch(() => { });
+          this._startSchedulerTimer();
           this._schedulerTick();
         }
       };
@@ -1275,7 +1563,7 @@ export class MusicPlayer extends EventTarget {
         this.synth.unlockAudio();
       } else {
         const p = this.synth.resume?.();
-        if (p && typeof p.catch === "function") p.catch(() => {});
+        if (p && typeof p.catch === "function") p.catch(() => { });
       }
     } catch {
       // 忽略預解鎖錯誤
@@ -1293,6 +1581,252 @@ export class MusicPlayer extends EventTarget {
   releaseMediaChannel() {
     this.synth.releaseMediaChannel?.({ resetSession: true });
     this._setMediaSessionPlaybackState("none");
+  }
+
+  get backgroundRenderMode() {
+    return this._backgroundRenderMode;
+  }
+
+  get backgroundRenderStatus() {
+    return this._bgRenderStatus;
+  }
+
+  get backgroundAudioActive() {
+    return this._bgAudioActive;
+  }
+
+  _emitRenderState() {
+    this.dispatchEvent(
+      new CustomEvent("renderstatechange", {
+        detail: {
+          mode: this._backgroundRenderMode,
+          status: this._bgRenderStatus,
+          active: this._bgAudioActive,
+          error: this._bgRenderError,
+        },
+      })
+    );
+  }
+
+  _currentRenderKey() {
+    if (!this._song || !this._version) return null;
+    return `${this._song.id}:${this._version.name}:${this._tempo}:${this._transpose}`;
+  }
+
+  _revokeBgRenderUrl() {
+    if (this._bgAudioEl) {
+      try {
+        this._bgAudioEl.pause();
+        this._bgAudioEl.removeAttribute("src");
+        this._bgAudioEl.load?.();
+      } catch {
+        // 忽略清理例外
+      }
+    }
+    if (this._bgRenderUrl && typeof URL?.revokeObjectURL === "function") {
+      try {
+        URL.revokeObjectURL(this._bgRenderUrl);
+      } catch {
+        // 忽略
+      }
+    }
+    this._bgRenderUrl = null;
+    this._bgRenderKey = null;
+    this._bgAudioActive = false;
+    this._bgRenderStatus = "idle";
+    this._bgRenderError = null;
+    this._emitRenderState();
+  }
+
+  _ensureBgAudioEl() {
+    if (this._bgAudioEl || typeof document === "undefined") {
+      return this._bgAudioEl;
+    }
+    const audioEl = document.createElement("audio");
+    audioEl.playsInline = true;
+    audioEl.setAttribute("playsinline", "");
+    audioEl.setAttribute("webkit-playsinline", "");
+    audioEl.setAttribute("aria-hidden", "true");
+    audioEl.style.position = "fixed";
+    audioEl.style.left = "-9999px";
+    audioEl.style.top = "-9999px";
+    audioEl.style.width = "1px";
+    audioEl.style.height = "1px";
+    audioEl.style.opacity = "0.001";
+    audioEl.style.pointerEvents = "none";
+    audioEl.preload = "auto";
+    if (document.body && !audioEl.parentNode) {
+      document.body.appendChild(audioEl);
+    }
+
+    audioEl.addEventListener("timeupdate", () => {
+      if (this._bgAudioActive && this._status === "playing") {
+        this._updateMediaSessionPosition(false);
+      }
+    });
+    audioEl.addEventListener("ended", () => {
+      if (!this._bgAudioActive) return;
+      this._bgAudioActive = false;
+      this._status = "ready";
+      this._songOffsetMs = this._durationMs;
+      this._emitState();
+      this._emitRenderState();
+      this.dispatchEvent(new CustomEvent("ended", { detail: this.getState() }));
+    });
+    audioEl.addEventListener("pause", () => {
+      if (this._bgAudioActive && this._status === "playing" && !audioEl.ended) {
+        this._songOffsetMs = clamp(audioEl.currentTime * 1000, 0, this._durationMs);
+        this._status = "paused";
+        this._setMediaSessionPlaybackState("paused");
+        this._updateMediaSessionPosition(true);
+        this._emitState();
+      }
+    });
+
+    this._bgAudioEl = audioEl;
+    return audioEl;
+  }
+
+  async _ensureBackgroundAudioRendered() {
+    const key = this._currentRenderKey();
+    if (!key || !this._notes.length) {
+      throw new Error("目前沒有已載入的曲目");
+    }
+    if (this._bgRenderUrl && this._bgRenderKey === key) {
+      this._bgRenderStatus = "ready";
+      this._emitRenderState();
+      return this._bgRenderUrl;
+    }
+    if (this._bgRenderPromise) {
+      return this._bgRenderPromise;
+    }
+    if (typeof this.synth.renderNotesToBuffer !== "function") {
+      throw new Error("目前的音源引擎不支援離線渲染");
+    }
+
+    this._bgRenderStatus = "rendering";
+    this._bgRenderError = null;
+    this._emitRenderState();
+
+    const notesSnapshot = this._notes;
+    const durationSnapshot = this._durationMs;
+    const tempoSnapshot = this._tempo;
+    const transposeSnapshot = this._transpose;
+
+    this._bgRenderPromise = (async () => {
+      try {
+        const buffer = await this.synth.renderNotesToBuffer({
+          notes: notesSnapshot,
+          durationMs: durationSnapshot,
+          tempo: tempoSnapshot,
+          transpose: transposeSnapshot,
+          sampleRate: this._bgSampleRate,
+        });
+        const wavBlob = audioBufferToWavBlob(buffer);
+        const url = URL.createObjectURL(wavBlob);
+
+        // 若渲染途中已切歌或關閉背景模式，釋放剛生成的 Blob URL
+        if (!this._backgroundRenderMode || this._currentRenderKey() !== key) {
+          URL.revokeObjectURL(url);
+          return null;
+        }
+
+        if (this._bgRenderUrl && this._bgRenderUrl !== url) {
+          try {
+            URL.revokeObjectURL(this._bgRenderUrl);
+          } catch { }
+        }
+        this._bgRenderUrl = url;
+        this._bgRenderKey = key;
+        this._bgRenderStatus = "ready";
+        this._emitRenderState();
+        return url;
+      } catch (err) {
+        this._bgRenderStatus = "error";
+        this._bgRenderError = err?.message ?? String(err);
+        this._emitRenderState();
+        throw err;
+      } finally {
+        this._bgRenderPromise = null;
+      }
+    })();
+
+    return this._bgRenderPromise;
+  }
+
+  /**
+   * 切換「背景播放模式」（離線渲染為 WAV 交由原生 <audio> 播放，解決關螢幕卡頓）
+   */
+  async setBackgroundRenderMode(enabled) {
+    const next = Boolean(enabled);
+    if (next === this._backgroundRenderMode) {
+      return this._bgRenderStatus;
+    }
+    this._backgroundRenderMode = next;
+    const wasPlaying = this._status === "playing";
+    const resumeMs = this.getCurrentTimeMs();
+
+    if (!next) {
+      const wasBgActive = this._bgAudioActive;
+      this._revokeBgRenderUrl();
+      if (wasPlaying && wasBgActive) {
+        this._songOffsetMs = resumeMs;
+        this._status = "paused";
+        await this.play();
+      }
+      return this._bgRenderStatus;
+    }
+
+    // 開啟背景播放模式：若已有曲目且正在播放，先在背景渲染，完成後無縫接管
+    this._emitRenderState();
+    if (this._notes.length > 0 && wasPlaying) {
+      try {
+        await this._ensureBackgroundAudioRendered();
+        if (this._backgroundRenderMode && this._status === "playing" && !this._bgAudioActive) {
+          const switchMs = this.getCurrentTimeMs();
+          this._clearTimer();
+          this.synth.stopAll();
+          this.synth.releaseMediaChannel?.({ resetSession: false });
+          this._songOffsetMs = switchMs;
+          await this._startBgAudioAt(switchMs);
+        }
+      } catch {
+        // 渲染失敗時保留原本 Web Audio 播放，不中斷使用者聽歌
+      }
+    }
+    return this._bgRenderStatus;
+  }
+
+  async _startBgAudioAt(startMs) {
+    const audioEl = this._ensureBgAudioEl();
+    if (!audioEl || !this._bgRenderUrl) {
+      throw new Error("背景音訊尚未準備完成");
+    }
+    if (audioEl.getAttribute("src") !== this._bgRenderUrl) {
+      audioEl.setAttribute("src", this._bgRenderUrl);
+    }
+    const targetSec = clamp(startMs / 1000, 0, Math.max(0, this._durationMs / 1000));
+    audioEl.volume = clamp(this.synth._volume ?? 0.85, 0, 1);
+    this._bgAudioActive = true;
+    try {
+      audioEl.currentTime = targetSec;
+    } catch {
+      // 某些瀏覽器需在 metadata 載入後才能設定 currentTime
+    }
+    const playPromise = audioEl.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      await playPromise;
+    }
+    if (Math.abs(audioEl.currentTime - targetSec) > 0.35 && targetSec > 0) {
+      try {
+        audioEl.currentTime = targetSec;
+      } catch { }
+    }
+    this._status = "playing";
+    this._setMediaSessionPlaybackState("playing");
+    this._updateMediaSessionPosition(true);
+    this._emitState();
+    this._emitRenderState();
   }
 
   load(song, versionIndexOrName = 0, { keepMediaChannel = false } = {}) {
@@ -1338,6 +1872,7 @@ export class MusicPlayer extends EventTarget {
       version.durationMs ??
       this._notes.reduce((m, n) => Math.max(m, n.startTimeMs + n.durationMs), 0);
 
+    this._revokeBgRenderUrl();
     this._songOffsetMs = 0;
     this._nextNoteIndex = 0;
     this._status = "ready";
@@ -1350,13 +1885,30 @@ export class MusicPlayer extends EventTarget {
     if (!this._notes.length) return;
     if (this._status === "playing") return;
 
-    this.synth.unlockAudio?.();
-    this.synth.acquireMediaChannel?.();
-    const ctx = await this.synth.resume();
     if (this._songOffsetMs >= this._durationMs) {
       this._songOffsetMs = 0;
       this._nextNoteIndex = 0;
     }
+
+    if (this._backgroundRenderMode && typeof document !== "undefined") {
+      this.synth.unlockAudio?.();
+      try {
+        await this._ensureBackgroundAudioRendered();
+        if (this._backgroundRenderMode && this._bgRenderUrl) {
+          this._clearTimer();
+          this.synth.stopAll();
+          this.synth.releaseMediaChannel?.({ resetSession: false });
+          await this._startBgAudioAt(this._songOffsetMs);
+          return;
+        }
+      } catch {
+        // 離線渲染失敗時自動退回標準 Web Audio 播放
+      }
+    }
+
+    this.synth.unlockAudio?.();
+    this.synth.acquireMediaChannel?.();
+    const ctx = await this.synth.resume();
 
     this._nextNoteIndex = this._findNoteIndexAt(this._songOffsetMs);
     this._audioStartCtxTime = ctx.currentTime + 0.03;
@@ -1373,6 +1925,11 @@ export class MusicPlayer extends EventTarget {
   pause() {
     if (this._status !== "playing") return;
     this._songOffsetMs = this.getCurrentTimeMs();
+    if (this._bgAudioActive && this._bgAudioEl) {
+      try {
+        this._bgAudioEl.pause();
+      } catch { }
+    }
     this._clearTimer();
     this.synth.stopAll();
     this.synth.releaseMediaChannel?.({ resetSession: false });
@@ -1385,6 +1942,13 @@ export class MusicPlayer extends EventTarget {
   stop({ keepMediaChannel = false } = {}) {
     this._clearTimer();
     this.synth.stopAll();
+    if (this._bgAudioEl) {
+      try {
+        this._bgAudioEl.pause();
+        this._bgAudioEl.currentTime = 0;
+      } catch { }
+    }
+    this._bgAudioActive = false;
     if (!keepMediaChannel) {
       this.synth.releaseMediaChannel?.({ resetSession: true });
       this._setMediaSessionPlaybackState("none");
@@ -1398,6 +1962,15 @@ export class MusicPlayer extends EventTarget {
   async seek(targetMs) {
     const clamped = clamp(targetMs, 0, this._durationMs);
     const wasPlaying = this._status === "playing";
+    if (this._bgAudioActive && this._bgAudioEl) {
+      this._songOffsetMs = clamped;
+      try {
+        this._bgAudioEl.currentTime = clamped / 1000;
+      } catch { }
+      this._updateMediaSessionPosition(true);
+      this._emitState();
+      return;
+    }
     this._clearTimer();
     this.synth.stopAll();
     this._songOffsetMs = clamped;
@@ -1433,6 +2006,9 @@ export class MusicPlayer extends EventTarget {
 
   setVolume(volume) {
     this.synth.setVolume(volume);
+    if (this._bgAudioEl) {
+      this._bgAudioEl.volume = clamp(volume, 0, 1);
+    }
   }
 
   setReverb(mix) {
@@ -1450,6 +2026,9 @@ export class MusicPlayer extends EventTarget {
   getCurrentTimeMs() {
     if (this._status !== "playing") {
       return this._songOffsetMs;
+    }
+    if (this._bgAudioActive && this._bgAudioEl) {
+      return clamp(this._bgAudioEl.currentTime * 1000, 0, this._durationMs);
     }
     const elapsedSec = Math.max(0, this.synth.audioContext.currentTime - this._audioStartCtxTime);
     return clamp(this._songOffsetMs + elapsedSec * 1000 * this._tempo, 0, this._durationMs);
@@ -1471,10 +2050,10 @@ export class MusicPlayer extends EventTarget {
         : null,
       version: this._version
         ? {
-            name: this._version.name,
-            noteCount: this._notes.length,
-            durationMs: this._durationMs,
-          }
+          name: this._version.name,
+          noteCount: this._notes.length,
+          durationMs: this._durationMs,
+        }
         : null,
     };
   }
@@ -1495,7 +2074,7 @@ export class MusicPlayer extends EventTarget {
     const ctx = this.synth.audioContext;
     if (ctx.state && ctx.state !== "running") {
       const p = this.synth.resume?.();
-      if (p && typeof p.catch === "function") p.catch(() => {});
+      if (p && typeof p.catch === "function") p.catch(() => { });
     }
     const now = ctx.currentTime;
     const isHidden = typeof document !== "undefined" && document.hidden;
@@ -1512,6 +2091,13 @@ export class MusicPlayer extends EventTarget {
       const n = this._notes[this._nextNoteIndex];
       const deltaSongSec = Math.max(0, (n.startTimeMs - this._songOffsetMs) / 1000 / this._tempo);
       const when = this._audioStartCtxTime + deltaSongSec;
+
+      // 背景短暫節流後，略過已嚴重逾期的音符，避免所有漏拍擠在同一瞬間同時炸音
+      if (when < now - this._maxLateSec) {
+        this._nextNoteIndex += 1;
+        continue;
+      }
+
       const durationSec = Math.max(0.06, n.durationMs / 1000 / this._tempo);
       const pitch = clamp(n.pitch + this._transpose, 21, 108);
 
@@ -1538,13 +2124,15 @@ export class MusicPlayer extends EventTarget {
 
   _startSchedulerTimer() {
     this._clearTimer();
+    const isHidden = typeof document !== "undefined" && document.hidden;
+    const intervalMs = isHidden ? this._backgroundScheduleIntervalMs : this._scheduleIntervalMs;
     if (
       typeof Worker === "function" &&
       typeof Blob === "function" &&
       typeof URL?.createObjectURL === "function"
     ) {
       try {
-        const code = `setInterval(() => postMessage(0), ${this._scheduleIntervalMs});`;
+        const code = `setInterval(() => postMessage(0), ${intervalMs});`;
         const blob = new Blob([code], { type: "application/javascript" });
         this._workerUrl = URL.createObjectURL(blob);
         this._worker = new Worker(this._workerUrl);
@@ -1554,7 +2142,7 @@ export class MusicPlayer extends EventTarget {
         this._clearTimer();
       }
     }
-    this._timer = setInterval(() => this._schedulerTick(), this._scheduleIntervalMs);
+    this._timer = setInterval(() => this._schedulerTick(), intervalMs);
   }
 
   _clearTimer() {
@@ -1594,7 +2182,7 @@ export class MusicPlayer extends EventTarget {
     };
 
     setHandler("play", () => {
-      this.play().catch(() => {});
+      this.play().catch(() => { });
     });
     setHandler("pause", () => {
       this.pause();
@@ -1612,15 +2200,15 @@ export class MusicPlayer extends EventTarget {
     });
     setHandler("seekbackward", (details) => {
       const offsetMs = (details?.seekOffset ?? 10) * 1000;
-      this.seek(this.getCurrentTimeMs() - offsetMs).catch(() => {});
+      this.seek(this.getCurrentTimeMs() - offsetMs).catch(() => { });
     });
     setHandler("seekforward", (details) => {
       const offsetMs = (details?.seekOffset ?? 10) * 1000;
-      this.seek(this.getCurrentTimeMs() + offsetMs).catch(() => {});
+      this.seek(this.getCurrentTimeMs() + offsetMs).catch(() => { });
     });
     setHandler("seekto", (details) => {
       if (typeof details?.seekTime === "number") {
-        this.seek(details.seekTime * 1000).catch(() => {});
+        this.seek(details.seekTime * 1000).catch(() => { });
       }
     });
   }
@@ -1692,7 +2280,7 @@ export class MusicPlayer extends EventTarget {
     try {
       ms.setPositionState({
         duration,
-        playbackRate: this._tempo,
+        playbackRate: this._bgAudioActive ? 1.0 : this._tempo,
         position,
       });
     } catch {

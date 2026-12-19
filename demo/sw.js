@@ -1,4 +1,4 @@
-const APP_CACHE = "java-music-app-v7";
+const APP_CACHE = "java-music-app-v9";
 const DATA_CACHE = "java-music-data-v1";
 const SAMPLE_CACHE = "java-music-samples-v1";
 
@@ -49,7 +49,7 @@ async function cacheFirst(request, cacheName) {
 
   const response = await fetch(request);
   if (response && (response.ok || response.type === "opaque")) {
-    cache.put(request, response.clone()).catch(() => {});
+    cache.put(request, response.clone()).catch(() => { });
   }
   return response;
 }
@@ -59,7 +59,7 @@ async function networkFirst(request, cacheName) {
   try {
     const response = await fetch(request);
     if (response && response.ok) {
-      cache.put(request, response.clone()).catch(() => {});
+      cache.put(request, response.clone()).catch(() => { });
     }
     return response;
   } catch (err) {
