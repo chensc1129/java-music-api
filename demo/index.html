@@ -1,6 +1,5 @@
 <!doctype html>
 <html lang="zh-Hant">
-
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -28,7 +27,7 @@
         document.documentElement.dataset.theme = theme;
         const meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute("content", metaColors[theme]);
-      } catch { }
+      } catch {}
     })();
   </script>
   <style>
@@ -323,17 +322,9 @@
       --dialog-bg: #101f19;
     }
 
-    * {
-      box-sizing: border-box;
-    }
-
-    [hidden] {
-      display: none !important;
-    }
-
-    html {
-      color-scheme: dark;
-    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { color-scheme: dark; }
 
     body {
       margin: 0;
@@ -376,14 +367,12 @@
       gap: 0.9rem;
       padding: 0.95rem 1.25rem;
     }
-
     .brand {
       display: flex;
       align-items: center;
       gap: 0.85rem;
       min-width: 0;
     }
-
     .brand-mark {
       width: 42px;
       height: 42px;
@@ -395,7 +384,6 @@
       place-items: center;
       box-shadow: var(--brand-shadow);
     }
-
     h1 {
       margin: 0;
       font-size: 1.22rem;
@@ -404,7 +392,6 @@
       color: var(--text);
       line-height: 1.25;
     }
-
     .sub {
       color: var(--muted);
       font-size: 0.82rem;
@@ -423,7 +410,6 @@
     .popover-menu {
       position: relative;
     }
-
     .popover-menu summary {
       list-style: none;
       cursor: pointer;
@@ -439,27 +425,20 @@
       gap: 0.4rem;
       transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
     }
-
-    .popover-menu summary::-webkit-details-marker {
-      display: none;
-    }
-
+    .popover-menu summary::-webkit-details-marker { display: none; }
     .popover-menu summary:hover,
     .popover-menu[open] summary {
       color: var(--text);
       border-color: var(--border-strong);
       background: var(--surface-3);
     }
-
     .theme-menu summary {
       color: var(--text);
     }
-
     .theme-dot-pair {
       display: inline-flex;
       align-items: center;
     }
-
     .theme-dot {
       width: 10px;
       height: 10px;
@@ -467,11 +446,9 @@
       border: 1px solid rgba(128, 128, 128, 0.45);
       display: inline-block;
     }
-
-    .theme-dot+.theme-dot {
+    .theme-dot + .theme-dot {
       margin-left: -3px;
     }
-
     .popover-panel {
       position: absolute;
       right: 0;
@@ -487,11 +464,9 @@
       flex-direction: column;
       gap: 0.22rem;
     }
-
     .theme-popover {
       min-width: 224px;
     }
-
     .api-popover a {
       color: var(--text);
       text-decoration: none;
@@ -500,12 +475,10 @@
       border-radius: 8px;
       transition: background 0.14s ease, color 0.14s ease;
     }
-
     .api-popover a:hover {
       background: var(--popover-hover);
       color: var(--gold);
     }
-
     .theme-option {
       width: 100%;
       border: 1px solid transparent;
@@ -519,17 +492,14 @@
       text-align: left;
       color: var(--text);
     }
-
     .theme-option:hover:not(:disabled) {
       background: var(--popover-hover);
       border-color: var(--border);
     }
-
     .theme-option.active {
       background: var(--gold-soft);
       border-color: var(--gold-border);
     }
-
     .theme-swatch {
       width: 24px;
       height: 24px;
@@ -538,7 +508,6 @@
       border: 1px solid var(--border-strong);
       box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
     }
-
     .theme-meta {
       display: flex;
       flex-direction: column;
@@ -546,35 +515,29 @@
       min-width: 0;
       flex: 1;
     }
-
     .theme-meta strong {
       font-size: 0.84rem;
       font-weight: 600;
       color: var(--text);
       line-height: 1.2;
     }
-
     .theme-meta small {
       font-size: 0.72rem;
       color: var(--muted);
       line-height: 1.2;
     }
-
     .theme-check {
       font-size: 0.85rem;
       font-weight: 700;
       color: var(--gold);
       opacity: 0;
     }
-
     .theme-option.active .theme-check {
       opacity: 1;
     }
 
     /* Controls & Buttons */
-    input,
-    select,
-    button {
+    input, select, button {
       font: inherit;
       color: var(--text);
       background: var(--surface-2);
@@ -582,18 +545,14 @@
       border-radius: var(--radius-sm);
       padding: 0.5rem 0.72rem;
     }
-
-    input:focus,
-    select:focus {
+    input:focus, select:focus {
       outline: none;
       border-color: var(--gold-focus);
       box-shadow: 0 0 0 3px var(--gold-focus-ring);
     }
-
     select {
       cursor: pointer;
     }
-
     button {
       cursor: pointer;
       display: inline-flex;
@@ -602,20 +561,12 @@
       gap: 0.35rem;
       transition: transform 0.08s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
     }
-
     button:hover:not(:disabled) {
       border-color: var(--border-strong);
       background: var(--surface-3);
     }
-
-    button:active:not(:disabled) {
-      transform: translateY(1px);
-    }
-
-    button:disabled {
-      opacity: 0.48;
-      cursor: not-allowed;
-    }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.48; cursor: not-allowed; }
 
     button.primary {
       background: var(--btn-primary-bg);
@@ -624,7 +575,6 @@
       font-weight: 700;
       box-shadow: 0 6px 20px var(--btn-primary-shadow);
     }
-
     button.primary:hover:not(:disabled) {
       background: var(--btn-primary-bg-hover);
       border-color: var(--btn-primary-border-hover);
@@ -636,7 +586,6 @@
       padding: 0.42rem 0.8rem;
       border-radius: 999px;
     }
-
     .install-btn {
       font-size: 0.8rem;
       padding: 0.42rem 0.88rem;
@@ -647,7 +596,6 @@
       font-weight: 700;
       box-shadow: 0 6px 18px var(--btn-primary-shadow);
     }
-
     .install-btn:hover:not(:disabled) {
       background: var(--btn-primary-bg-hover);
       border-color: transparent;
@@ -672,13 +620,11 @@
       align-items: center;
       gap: 0.3rem;
     }
-
     .badge.active {
       color: var(--jade);
       border-color: var(--jade-border);
       background: var(--jade-soft);
     }
-
     .badge.warn {
       color: var(--warn-text);
       border-color: var(--warn-border);
@@ -694,17 +640,15 @@
       max-height: calc(100vh - 7.5rem);
       min-height: 540px;
     }
-
     .browse-tabs {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.28rem;
       padding: 0.26rem;
       background: var(--tabs-bg);
       border: 1px solid var(--border);
       border-radius: 12px;
     }
-
     .browse-tab {
       border: 1px solid transparent;
       background: transparent;
@@ -714,13 +658,11 @@
       padding: 0.46rem 0.55rem;
       border-radius: 9px;
     }
-
     .browse-tab:hover:not(.active) {
       color: var(--text);
       background: var(--tab-hover);
       border-color: transparent;
     }
-
     .browse-tab.active {
       background: var(--gold-soft);
       border-color: var(--gold-border);
@@ -732,7 +674,6 @@
       display: flex;
       align-items: center;
     }
-
     .search-icon {
       position: absolute;
       left: 0.75rem;
@@ -742,7 +683,6 @@
       height: 15px;
       opacity: 0.75;
     }
-
     .search-wrap input {
       width: 100%;
       padding-left: 2.15rem;
@@ -750,7 +690,6 @@
       background: var(--input-bg);
       font-size: 0.88rem;
     }
-
     #category {
       width: 100%;
       border-radius: 11px;
@@ -768,7 +707,6 @@
       -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
       mask-image: linear-gradient(to bottom, #000 0%, #000 94%, transparent 100%);
     }
-
     .song-list::-webkit-scrollbar,
     .artist-grid::-webkit-scrollbar {
       display: none;
@@ -784,7 +722,6 @@
       gap: 0.38rem;
       padding: 0.1rem 0 1.25rem;
     }
-
     .song-item {
       position: relative;
       text-align: left;
@@ -798,18 +735,15 @@
       align-items: flex-start;
       gap: 0.22rem;
     }
-
     .song-item:hover {
       background: var(--item-hover-bg);
       border-color: var(--item-hover-border);
     }
-
     .song-item.active {
       background: var(--item-active-bg);
       border-color: var(--gold-border);
       padding-left: 0.96rem;
     }
-
     .song-item.active::before {
       content: "";
       position: absolute;
@@ -820,18 +754,15 @@
       border-radius: 0 3px 3px 0;
       background: var(--gold);
     }
-
     .song-item.active .song-title {
       color: var(--gold-text-hi);
     }
-
     .song-title {
       font-weight: 600;
       font-size: 0.92rem;
       line-height: 1.32;
       color: var(--text);
     }
-
     .song-meta {
       font-size: 0.75rem;
       color: var(--muted);
@@ -848,20 +779,17 @@
       border: 1px solid var(--gold-border);
       border-radius: 11px;
     }
-
     .artist-bar[hidden],
     .artist-grid[hidden],
     .song-list[hidden] {
       display: none;
     }
-
     .artist-bar-left {
       display: flex;
       align-items: center;
       gap: 0.45rem;
       min-width: 0;
     }
-
     .artist-back-btn {
       padding: 0.3rem 0.58rem;
       font-size: 0.76rem;
@@ -869,7 +797,6 @@
       white-space: nowrap;
       background: var(--artist-back-bg);
     }
-
     .artist-active-name {
       font-weight: 700;
       font-size: 0.87rem;
@@ -878,7 +805,6 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-
     .artist-play-btn {
       padding: 0.32rem 0.68rem;
       font-size: 0.76rem;
@@ -895,7 +821,6 @@
       gap: 0.5rem;
       padding: 0.1rem 0 1.25rem;
     }
-
     .artist-card {
       text-align: left;
       padding: 0.65rem 0.68rem;
@@ -908,13 +833,11 @@
       gap: 0.58rem;
       min-width: 0;
     }
-
     .artist-card:hover {
       background: var(--artist-card-hover);
       border-color: var(--gold-border);
       transform: translateY(-1px);
     }
-
     .artist-avatar {
       width: 35px;
       height: 35px;
@@ -929,14 +852,12 @@
       color: #fdfbf7;
       box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.22);
     }
-
     .artist-info {
       display: flex;
       flex-direction: column;
       gap: 0.12rem;
       min-width: 0;
     }
-
     .artist-name {
       font-weight: 600;
       font-size: 0.85rem;
@@ -945,7 +866,6 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-
     .artist-count {
       font-size: 0.72rem;
       color: var(--muted);
@@ -957,7 +877,6 @@
       flex-direction: column;
       gap: 1rem;
     }
-
     .now-playing {
       display: flex;
       flex-wrap: wrap;
@@ -965,12 +884,10 @@
       justify-content: space-between;
       gap: 0.8rem;
     }
-
     .now-info {
       min-width: 0;
       flex: 1 1 240px;
     }
-
     .now-title {
       font-size: 1.38rem;
       font-weight: 700;
@@ -978,21 +895,18 @@
       color: var(--text);
       line-height: 1.25;
     }
-
     .now-sub {
       color: var(--muted);
       font-size: 0.83rem;
       margin-top: 0.24rem;
       line-height: 1.45;
     }
-
     .now-tools {
       display: flex;
       gap: 0.45rem;
       align-items: center;
       flex-wrap: wrap;
     }
-
     #versionSelect {
       border-radius: 999px;
       padding: 0.36rem 0.82rem;
@@ -1011,14 +925,12 @@
       overflow: hidden;
       box-shadow: var(--canvas-shadow);
     }
-
     canvas#roll {
       display: block;
       width: 100%;
       height: 376px;
       touch-action: none;
     }
-
     .hint {
       position: absolute;
       top: 10px;
@@ -1039,7 +951,6 @@
       flex-direction: column;
       gap: 0.85rem;
     }
-
     .progress-row {
       display: flex;
       align-items: center;
@@ -1057,21 +968,20 @@
       padding: 0;
       cursor: pointer;
     }
-
     input[type="range"]:focus {
       box-shadow: none;
     }
-
     input[type="range"]::-webkit-slider-runnable-track {
       height: 6px;
       border-radius: 999px;
-      background: linear-gradient(to right,
-          var(--track-fill, var(--gold)) 0%,
-          var(--track-fill, var(--gold)) var(--pct, 0%),
-          var(--track-empty) var(--pct, 0%),
-          var(--track-empty) 100%);
+      background: linear-gradient(
+        to right,
+        var(--track-fill, var(--gold)) 0%,
+        var(--track-fill, var(--gold)) var(--pct, 0%),
+        var(--track-empty) var(--pct, 0%),
+        var(--track-empty) 100%
+      );
     }
-
     input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
@@ -1084,23 +994,19 @@
       box-shadow: var(--thumb-shadow);
       transition: transform 0.12s ease;
     }
-
     input[type="range"]:hover::-webkit-slider-thumb {
       transform: scale(1.14);
     }
-
     input[type="range"]::-moz-range-track {
       height: 6px;
       border-radius: 999px;
       background: var(--track-empty);
     }
-
     input[type="range"]::-moz-range-progress {
       height: 6px;
       border-radius: 999px;
       background: var(--track-fill, var(--gold));
     }
-
     input[type="range"]::-moz-range-thumb {
       width: 14px;
       height: 14px;
@@ -1109,7 +1015,6 @@
       border: 2px solid var(--track-fill, var(--gold));
       box-shadow: var(--thumb-shadow);
     }
-
     .progress-row input[type="range"] {
       flex: 1;
       --track-fill: var(--gold);
@@ -1122,7 +1027,6 @@
       justify-content: space-between;
       gap: 0.65rem;
     }
-
     .controls-main,
     .controls-modes {
       display: flex;
@@ -1130,24 +1034,20 @@
       align-items: center;
       gap: 0.45rem;
     }
-
     .controls-main button {
       border-radius: 999px;
       padding: 0.52rem 0.95rem;
       font-size: 0.86rem;
     }
-
     #btnPlay {
       padding: 0.56rem 1.3rem;
       font-size: 0.9rem;
     }
-
     .controls-modes button {
       border-radius: 999px;
       padding: 0.44rem 0.78rem;
       font-size: 0.8rem;
     }
-
     .mixer-toggle-btn {
       display: none;
     }
@@ -1159,13 +1059,11 @@
       border-radius: 14px;
       padding: 0.85rem;
     }
-
     .sliders {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 0.7rem;
     }
-
     .slider-box {
       background: var(--slider-box-bg);
       border: 1px solid var(--slider-box-border);
@@ -1176,23 +1074,140 @@
       gap: 0.45rem;
       font-size: 0.78rem;
     }
-
     .slider-head {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
       color: var(--muted);
     }
-
     .slider-head strong {
       color: var(--text);
       font-variant-numeric: tabular-nums;
       font-size: 0.8rem;
     }
-
     .slider-box input[type="range"] {
       width: 100%;
       --track-fill: var(--jade);
+    }
+
+
+    .playlist-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      padding: 0.45rem 0.55rem;
+      background: var(--surface-2, rgba(255,255,255,0.04));
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      flex-wrap: wrap;
+    }
+    .playlist-bar[hidden],
+    .playlist-list[hidden] {
+      display: none;
+    }
+    .playlist-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+    .playlist-bar button,
+    .pl-mini-btn {
+      padding: 0.28rem 0.55rem;
+      font-size: 0.78rem;
+      border-radius: 8px;
+    }
+    .playlist-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      overflow-y: auto;
+      min-height: 0;
+      flex: 1;
+      padding-right: 2px;
+    }
+    .playlist-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.55rem 0.7rem;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--slider-box-bg);
+      cursor: pointer;
+    }
+    .playlist-card:hover {
+      border-color: var(--border-strong);
+    }
+    .playlist-card-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+    .playlist-card-name {
+      font-weight: 600;
+      font-size: 0.9rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .playlist-card-meta {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .pl-song-row {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .pl-song-row .song-item {
+      flex: 1;
+      min-width: 0;
+    }
+    .pl-textarea {
+      width: 100%;
+      min-height: 92px;
+      resize: vertical;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--mixer-bg);
+      color: var(--text);
+      padding: 0.6rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      word-break: break-all;
+    }
+    .pl-input {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--mixer-bg);
+      color: var(--text);
+      padding: 0.5rem 0.65rem;
+      font-size: 0.9rem;
+    }
+    .pl-picker-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      max-height: 220px;
+      overflow-y: auto;
+      margin: 0.6rem 0;
+    }
+    .pl-msg {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 0.45rem;
+      min-height: 1.1em;
+    }
+    .pl-add-btn {
+      padding: 0.3rem 0.62rem;
+      font-size: 0.78rem;
+      border-radius: 999px;
+      white-space: nowrap;
     }
 
     /* Dialogs */
@@ -1206,33 +1221,13 @@
       padding: 1.35rem;
       box-shadow: var(--dialog-shadow);
     }
-
     dialog::backdrop {
       background: var(--dialog-backdrop);
       backdrop-filter: blur(6px);
     }
-
-    dialog h2 {
-      margin: 0 0 0.7rem;
-      font-size: 1.12rem;
-      letter-spacing: -0.01em;
-    }
-
-    dialog ol {
-      padding-left: 1.25rem;
-      margin: 0.4rem 0 0.85rem;
-      line-height: 1.65;
-      color: var(--dialog-list-text);
-      font-size: 0.9rem;
-    }
-
-    dialog .actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.5rem;
-      margin-top: 1rem;
-      flex-wrap: wrap;
-    }
+    dialog h2 { margin: 0 0 0.7rem; font-size: 1.12rem; letter-spacing: -0.01em; }
+    dialog ol { padding-left: 1.25rem; margin: 0.4rem 0 0.85rem; line-height: 1.65; color: var(--dialog-list-text); font-size: 0.9rem; }
+    dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
 
     .cache-grid {
       display: grid;
@@ -1240,7 +1235,6 @@
       gap: 0.55rem;
       margin: 0.85rem 0;
     }
-
     .cache-stat {
       background: var(--surface-2);
       border: 1px solid var(--border);
@@ -1251,16 +1245,8 @@
       flex-direction: column;
       gap: 0.22rem;
     }
-
-    .cache-stat span {
-      color: var(--muted);
-    }
-
-    .cache-stat strong {
-      font-size: 0.92rem;
-      color: var(--text);
-    }
-
+    .cache-stat span { color: var(--muted); }
+    .cache-stat strong { font-size: 0.92rem; color: var(--text); }
     .cache-progress {
       width: 100%;
       height: 7px;
@@ -1269,26 +1255,22 @@
       overflow: hidden;
       margin: 0.5rem 0 0.35rem;
     }
-
     .cache-progress-fill {
       height: 100%;
       width: 0%;
       background: linear-gradient(90deg, var(--gold), var(--jade));
       transition: width 0.2s ease;
     }
-
     .cache-actions {
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
       margin-top: 0.8rem;
     }
-
     button.danger {
       border-color: var(--danger-border);
       color: var(--danger-text);
     }
-
     button.danger:hover:not(:disabled) {
       border-color: var(--danger);
       background: var(--danger-bg);
@@ -1300,30 +1282,18 @@
         padding: 0.75rem 0.75rem 1.25rem;
         gap: 0.85rem;
       }
-
       .card {
         padding: 0.95rem;
         border-radius: 15px;
       }
-
-      main.stage {
-        order: -1;
-      }
-
+      main.stage { order: -1; }
       aside.sidebar {
         height: 410px;
         min-height: 320px;
         max-height: 440px;
       }
-
-      canvas#roll {
-        height: 248px;
-      }
-
-      .now-title {
-        font-size: 1.18rem;
-      }
-
+      canvas#roll { height: 248px; }
+      .now-title { font-size: 1.18rem; }
       .sliders {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -1333,60 +1303,45 @@
       header.top {
         padding: 0.8rem 0.95rem;
       }
-
-      .brand-mark {
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-      }
-
-      h1 {
-        font-size: 1.06rem;
-      }
-
+      .brand-mark { width: 36px; height: 36px; border-radius: 10px; }
+      h1 { font-size: 1.06rem; }
       .controls-deck {
         flex-direction: column;
         align-items: stretch;
       }
-
       .controls-main {
         justify-content: center;
       }
-
       .controls-modes {
         justify-content: center;
       }
-
       .controls-main button {
         min-height: 40px;
         padding: 0.48rem 0.78rem;
         font-size: 0.83rem;
       }
-
       .mixer-toggle-btn {
         display: inline-flex;
       }
-
       .mixer-panel.mobile-collapsed {
         display: none;
       }
     }
   </style>
 </head>
-
 <body>
   <div class="app">
     <header class="top card">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <rect x="2.5" y="4" width="19" height="16" rx="3" stroke="var(--gold)" stroke-width="1.5" />
-            <line x1="7.25" y1="4.5" x2="7.25" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1" />
-            <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1" />
-            <line x1="16.75" y1="4.5" x2="16.75" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1" />
-            <rect x="5.7" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)" />
-            <rect x="10.45" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)" />
-            <rect x="15.2" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)" />
+            <rect x="2.5" y="4" width="19" height="16" rx="3" stroke="var(--gold)" stroke-width="1.5"/>
+            <line x1="7.25" y1="4.5" x2="7.25" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="16.75" y1="4.5" x2="16.75" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <rect x="5.7" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="10.45" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="15.2" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
           </svg>
         </div>
         <div>
@@ -1409,8 +1364,7 @@
             <span aria-hidden="true">▾</span>
           </summary>
           <div class="popover-panel theme-popover" role="menu" aria-label="介面風格選擇">
-            <button type="button" class="theme-option active" data-theme-choice="obsidian" role="menuitemradio"
-              aria-checked="true">
+            <button type="button" class="theme-option active" data-theme-choice="obsidian" role="menuitemradio" aria-checked="true">
               <span class="theme-swatch" style="background: linear-gradient(135deg, #0a0b0f 48%, #e0b973 52%);"></span>
               <span class="theme-meta">
                 <strong>黑曜石</strong>
@@ -1418,8 +1372,7 @@
               </span>
               <span class="theme-check" aria-hidden="true">✓</span>
             </button>
-            <button type="button" class="theme-option" data-theme-choice="ivory" role="menuitemradio"
-              aria-checked="false">
+            <button type="button" class="theme-option" data-theme-choice="ivory" role="menuitemradio" aria-checked="false">
               <span class="theme-swatch" style="background: linear-gradient(135deg, #f3ede2 48%, #a96a1c 52%);"></span>
               <span class="theme-meta">
                 <strong>象牙琴房</strong>
@@ -1427,8 +1380,7 @@
               </span>
               <span class="theme-check" aria-hidden="true">✓</span>
             </button>
-            <button type="button" class="theme-option" data-theme-choice="nordic" role="menuitemradio"
-              aria-checked="false">
+            <button type="button" class="theme-option" data-theme-choice="nordic" role="menuitemradio" aria-checked="false">
               <span class="theme-swatch" style="background: linear-gradient(135deg, #071019 48%, #5cc8ff 52%);"></span>
               <span class="theme-meta">
                 <strong>北歐冰藍</strong>
@@ -1436,8 +1388,7 @@
               </span>
               <span class="theme-check" aria-hidden="true">✓</span>
             </button>
-            <button type="button" class="theme-option" data-theme-choice="sakura" role="menuitemradio"
-              aria-checked="false">
+            <button type="button" class="theme-option" data-theme-choice="sakura" role="menuitemradio" aria-checked="false">
               <span class="theme-swatch" style="background: linear-gradient(135deg, #1b141a 48%, #f09ab4 52%);"></span>
               <span class="theme-meta">
                 <strong>暮櫻和室</strong>
@@ -1445,8 +1396,7 @@
               </span>
               <span class="theme-check" aria-hidden="true">✓</span>
             </button>
-            <button type="button" class="theme-option" data-theme-choice="emerald" role="menuitemradio"
-              aria-checked="false">
+            <button type="button" class="theme-option" data-theme-choice="emerald" role="menuitemradio" aria-checked="false">
               <span class="theme-swatch" style="background: linear-gradient(135deg, #07100c 48%, #3ad49b 52%);"></span>
               <span class="theme-meta">
                 <strong>翡翠爵士</strong>
@@ -1471,14 +1421,14 @@
 
     <aside class="card sidebar" aria-label="曲庫選擇">
       <div class="browse-tabs" role="tablist" aria-label="選歌模式">
-        <button id="tabModeCategory" class="browse-tab active" type="button" role="tab" aria-selected="true">📂
-          分類選歌</button>
+        <button id="tabModeCategory" class="browse-tab active" type="button" role="tab" aria-selected="true">📂 分類選歌</button>
         <button id="tabModeArtist" class="browse-tab" type="button" role="tab" aria-selected="false">🎤 歌手模式</button>
+        <button id="tabModePlaylist" class="browse-tab" type="button" role="tab" aria-selected="false">🎶 歌單</button>
       </div>
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8" />
-          <path d="M13.8 13.8L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M13.8 13.8L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
         <input id="search" type="search" placeholder="搜尋歌名、歌手、分類或編曲者..." />
       </div>
@@ -1493,6 +1443,8 @@
         <button id="btnArtistPlay" class="primary artist-play-btn" type="button">▶ 播放</button>
       </div>
       <div id="songCount" class="song-meta">載入中...</div>
+      <div id="playlistBar" class="playlist-bar" hidden></div>
+      <div id="playlistList" class="playlist-list" hidden></div>
       <div id="artistGrid" class="artist-grid" hidden></div>
       <div id="songList" class="song-list"></div>
     </aside>
@@ -1507,6 +1459,7 @@
           <span id="channelBadge" class="badge">🔊 媒體通道：待命</span>
           <span id="sampleBadge" class="badge">🎹 原聲取樣載入中...</span>
           <select id="versionSelect" aria-label="選擇編曲版本" disabled></select>
+          <button id="btnAddToPlaylist" class="pl-add-btn" type="button" disabled title="將目前曲目加入歌單">＋ 加入歌單</button>
         </div>
       </div>
 
@@ -1535,8 +1488,7 @@
             <button id="btnShuffle" class="toggle" type="button" title="開啟或關閉隨機播放">🔀 隨機播放：關</button>
             <button id="btnBgMode" class="toggle" type="button" title="離線渲染為原生音訊檔播放，關螢幕零卡頓">🎧 背景播放：關</button>
             <button id="btnRandomNow" disabled type="button" title="立即隨機挑選一首播放">🎲 隨機一首</button>
-            <button id="btnToggleMixer" class="toggle mixer-toggle-btn" type="button" aria-expanded="false">🎛️
-              音色調校</button>
+            <button id="btnToggleMixer" class="toggle mixer-toggle-btn" type="button" aria-expanded="false">🎛️ 音色調校</button>
           </div>
         </div>
 
@@ -1571,6 +1523,33 @@
       </div>
     </main>
   </div>
+
+  <dialog id="playlistDialog">
+    <h2>🎶 加入歌單</h2>
+    <p id="plDialogSongLabel" class="sub" style="margin-top:0;"></p>
+    <div id="plPickerList" class="pl-picker-list"></div>
+    <div style="display:flex;gap:0.45rem;margin-top:0.5rem;">
+      <input id="plNewNameInput" class="pl-input" type="text" placeholder="新歌單名稱..." maxlength="40" />
+      <button id="btnPlCreateAndAdd" type="button" class="primary" style="white-space:nowrap;">建立並加入</button>
+    </div>
+    <div id="plPickerMsg" class="pl-msg"></div>
+    <div class="actions">
+      <button id="btnClosePlDialog" type="button">完成</button>
+    </div>
+  </dialog>
+
+  <dialog id="sharePlaylistDialog">
+    <h2 id="sharePlTitle">📤 分享／匯入歌單編碼</h2>
+    <p id="sharePlDesc" class="sub" style="margin-top:0;">複製以下編碼分享給朋友，或貼上別人的 <code>JMPL1:...</code> 編碼／連結直接匯入。</p>
+    <textarea id="sharePlCode" class="pl-textarea" placeholder="貼上 JMPL1:... 分享編碼或分享連結"></textarea>
+    <div id="sharePlMsg" class="pl-msg"></div>
+    <div class="actions">
+      <button id="btnCopyPlCode" type="button">複製編碼</button>
+      <button id="btnCopyPlLink" type="button">複製分享連結</button>
+      <button id="btnImportPlCode" type="button" class="primary">確認匯入</button>
+      <button id="btnCloseSharePl" type="button">關閉</button>
+    </div>
+  </dialog>
 
   <dialog id="installDialog">
     <h2>📲 安裝「Music 鋼琴」到手機桌面</h2>
@@ -1664,7 +1643,7 @@
     const unlockOnFirstGesture = () => {
       try {
         player.synth.unlockAudio?.();
-      } catch { }
+      } catch {}
     };
     window.addEventListener("touchend", unlockOnFirstGesture, { once: true, passive: true });
     window.addEventListener("pointerup", unlockOnFirstGesture, { once: true, passive: true });
@@ -1691,6 +1670,26 @@
       btnCloseInstall: document.getElementById("btnCloseInstall"),
       tabModeCategory: document.getElementById("tabModeCategory"),
       tabModeArtist: document.getElementById("tabModeArtist"),
+      tabModePlaylist: document.getElementById("tabModePlaylist"),
+      playlistBar: document.getElementById("playlistBar"),
+      playlistList: document.getElementById("playlistList"),
+      btnAddToPlaylist: document.getElementById("btnAddToPlaylist"),
+      playlistDialog: document.getElementById("playlistDialog"),
+      plDialogSongLabel: document.getElementById("plDialogSongLabel"),
+      plPickerList: document.getElementById("plPickerList"),
+      plNewNameInput: document.getElementById("plNewNameInput"),
+      btnPlCreateAndAdd: document.getElementById("btnPlCreateAndAdd"),
+      plPickerMsg: document.getElementById("plPickerMsg"),
+      btnClosePlDialog: document.getElementById("btnClosePlDialog"),
+      sharePlaylistDialog: document.getElementById("sharePlaylistDialog"),
+      sharePlTitle: document.getElementById("sharePlTitle"),
+      sharePlDesc: document.getElementById("sharePlDesc"),
+      sharePlCode: document.getElementById("sharePlCode"),
+      sharePlMsg: document.getElementById("sharePlMsg"),
+      btnCopyPlCode: document.getElementById("btnCopyPlCode"),
+      btnCopyPlLink: document.getElementById("btnCopyPlLink"),
+      btnImportPlCode: document.getElementById("btnImportPlCode"),
+      btnCloseSharePl: document.getElementById("btnCloseSharePl"),
       search: document.getElementById("search"),
       category: document.getElementById("category"),
       artistBar: document.getElementById("artistBar"),
@@ -1997,7 +1996,7 @@
       if (persist) {
         try {
           localStorage.setItem(THEME_STORAGE_KEY, next);
-        } catch { }
+        } catch {}
       }
       if (closeMenu && themeMenuEl) {
         themeMenuEl.open = false;
@@ -2333,7 +2332,7 @@
     el.channelBadge.addEventListener("click", () => {
       player.unlockMediaChannel();
       const p = player.synth.resume?.();
-      if (p && typeof p.then === "function") p.then(syncChannelBadge).catch(() => { });
+      if (p && typeof p.then === "function") p.then(syncChannelBadge).catch(() => {});
       syncChannelBadge();
     });
     player.synth.addEventListener("channelstatechange", syncChannelBadge);
@@ -2453,6 +2452,7 @@
 
         el.versionSelect.value = String(targetVerIdx);
         el.versionSelect.disabled = false;
+      if (el.btnAddToPlaylist) el.btnAddToPlaylist.disabled = false;
         loadVersion(targetVerIdx, autoPlay);
       } catch (err) {
         if (token === selectionToken) {
@@ -2531,6 +2531,194 @@
       }
     }
 
+
+    // === 歌單管理（本地 localStorage 保存 + JMPL1 分享編碼） ===
+    const PLAYLIST_STORAGE_KEY = "java_music_demo:playlists";
+    let playlists = loadPlaylistsFromStorage();
+    let selectedPlaylistId = null;
+
+    function loadPlaylistsFromStorage() {
+      try {
+        const raw = localStorage.getItem(PLAYLIST_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .filter((pl) => pl && typeof pl.name === "string" && Array.isArray(pl.items))
+          .map((pl) => ({
+            id: typeof pl.id === "string" ? pl.id : `pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name: pl.name.trim().slice(0, 40) || "未命名歌單",
+            items: pl.items
+              .map((it) => {
+                if (typeof it === "string") return { id: it, v: "" };
+                if (it && typeof it.id === "string") return { id: it.id, v: typeof it.v === "string" ? it.v : "" };
+                return null;
+              })
+              .filter(Boolean),
+            updatedAt: Number(pl.updatedAt) || Date.now(),
+          }));
+      } catch {
+        return [];
+      }
+    }
+
+    function savePlaylistsToStorage() {
+      try {
+        localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(playlists));
+      } catch {
+        // 忽略瀏覽器儲存空間已滿例外
+      }
+    }
+
+    function createPlaylist(name) {
+      const cleanName = String(name ?? "").trim().slice(0, 40) || `我的歌單 ${playlists.length + 1}`;
+      const pl = {
+        id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: cleanName,
+        items: [],
+        updatedAt: Date.now(),
+      };
+      playlists.unshift(pl);
+      savePlaylistsToStorage();
+      return pl;
+    }
+
+    function encodePlaylistCode(pl) {
+      const payload = {
+        n: pl.name,
+        s: pl.items.map((it) => (it.v ? [it.id, it.v] : it.id)),
+      };
+      const bytes = new TextEncoder().encode(JSON.stringify(payload));
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 1) {
+        bin += String.fromCharCode(bytes[i]);
+      }
+      const b64url = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      return `JMPL1:${b64url}`;
+    }
+
+    function decodePlaylistCode(input) {
+      let text = String(input ?? "").trim();
+      const hashMatch = text.match(/#pl=(JMPL1:[A-Za-z0-9\-_]+)/);
+      if (hashMatch) {
+        text = hashMatch[1];
+      }
+      if (!text.startsWith("JMPL1:")) {
+        throw new Error("無效的歌單編碼（必須以 JMPL1: 開頭）");
+      }
+      let b64 = text.slice(6).replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const parsed = JSON.parse(new TextDecoder().decode(bytes));
+      if (!parsed || typeof parsed.n !== "string" || !Array.isArray(parsed.s)) {
+        throw new Error("歌單編碼內容格式錯誤");
+      }
+      const items = [];
+      const seen = new Set();
+      for (const entry of parsed.s) {
+        const id = Array.isArray(entry) ? entry[0] : entry;
+        const v = Array.isArray(entry) && typeof entry[1] === "string" ? entry[1] : "";
+        if (typeof id !== "string" || !id.trim()) continue;
+        const key = `${id}|${v}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({ id: id.trim(), v });
+      }
+      return {
+        name: parsed.n.trim().slice(0, 40) || "匯入的歌單",
+        items,
+      };
+    }
+
+    function addSongToPlaylist(pl, songId, versionName = "") {
+      if (!pl || !songId) return false;
+      const v = typeof versionName === "string" ? versionName : "";
+      if (pl.items.some((it) => it.id === songId && (it.v || "") === v)) {
+        return false;
+      }
+      pl.items.push({ id: songId, v });
+      pl.updatedAt = Date.now();
+      savePlaylistsToStorage();
+      return true;
+    }
+
+    function getCurrentVersionName() {
+      const songMeta = allIndexSongs.find((s) => s.id === selectedSongId);
+      const ver = songMeta?.versions?.[currentVersionIndex];
+      return ver?.name ?? "";
+    }
+
+    async function copyTextSafe(text) {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {}
+      }
+      try {
+        el.sharePlCode.select();
+        document.execCommand("copy");
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function openShareDialog(pl = null) {
+      if (pl) {
+        const code = encodePlaylistCode(pl);
+        el.sharePlTitle.textContent = `📤 分享歌單：${pl.name}`;
+        el.sharePlDesc.textContent = `共 ${pl.items.length} 首曲目，複製以下編碼或連結即可分享給他人匯入。`;
+        el.sharePlCode.value = code;
+        el.btnCopyPlCode.hidden = false;
+        el.btnCopyPlLink.hidden = false;
+      } else {
+        el.sharePlTitle.textContent = "📥 匯入歌單編碼";
+        el.sharePlDesc.textContent = "貼上以 JMPL1: 開頭的歌單分享編碼，或貼上包含 #pl=JMPL1:... 的分享連結。";
+        el.sharePlCode.value = "";
+        el.btnCopyPlCode.hidden = true;
+        el.btnCopyPlLink.hidden = true;
+      }
+      el.sharePlMsg.textContent = "";
+      el.sharePlaylistDialog.showModal();
+    }
+
+    function openAddToPlaylistDialog() {
+      if (!selectedSongId) return;
+      const songMeta = allIndexSongs.find((s) => s.id === selectedSongId);
+      const verName = getCurrentVersionName();
+      el.plDialogSongLabel.textContent = `${songMeta?.title ?? selectedSongId}${verName ? ` · ${verName}` : ""}`;
+      el.plPickerMsg.textContent = "";
+      el.plPickerList.innerHTML = "";
+      if (!playlists.length) {
+        const empty = document.createElement("div");
+        empty.className = "song-meta";
+        empty.textContent = "目前還沒有歌單，請在下方輸入名稱建立第一個歌單。";
+        el.plPickerList.appendChild(empty);
+      } else {
+        for (const pl of playlists) {
+          const already = pl.items.some((it) => it.id === selectedSongId && (it.v || "") === verName);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "song-item" + (already ? " active" : "");
+          btn.textContent = `${already ? "✓ " : "＋ "}${pl.name}（${pl.items.length} 首）`;
+          btn.addEventListener("click", () => {
+            const added = addSongToPlaylist(pl, selectedSongId, verName);
+            el.plPickerMsg.textContent = added
+              ? `已加入「${pl.name}」`
+              : `「${pl.name}」裡已經有這首曲目了`;
+            openAddToPlaylistDialog();
+            if (browseMode === "playlist") renderSongList();
+          });
+          el.plPickerList.appendChild(btn);
+        }
+      }
+      if (!el.playlistDialog.open) el.playlistDialog.showModal();
+    }
+
     function matchesSongQuery(song, q) {
       if (!q) return true;
       const needle = q.toLowerCase();
@@ -2578,21 +2766,263 @@
 
     function syncBrowseTabs() {
       const isArtist = browseMode === "artist";
-      el.tabModeCategory.classList.toggle("active", !isArtist);
-      el.tabModeCategory.setAttribute("aria-selected", String(!isArtist));
+      const isPlaylist = browseMode === "playlist";
+      const isCategory = !isArtist && !isPlaylist;
+      el.tabModeCategory.classList.toggle("active", isCategory);
+      el.tabModeCategory.setAttribute("aria-selected", String(isCategory));
       el.tabModeArtist.classList.toggle("active", isArtist);
       el.tabModeArtist.setAttribute("aria-selected", String(isArtist));
-      el.category.hidden = isArtist;
-      el.search.placeholder = isArtist
-        ? selectedArtist
-          ? `在 ${selectedArtist} 中搜尋歌名或編曲者...`
-          : "搜尋歌手或歌名..."
-        : "搜尋歌名、歌手、分類或編曲者...";
+      if (el.tabModePlaylist) {
+        el.tabModePlaylist.classList.toggle("active", isPlaylist);
+        el.tabModePlaylist.setAttribute("aria-selected", String(isPlaylist));
+      }
+      el.category.hidden = !isCategory;
+      el.search.placeholder = isPlaylist
+        ? selectedPlaylistId
+          ? "在此歌單中搜尋歌名..."
+          : "搜尋歌單名稱..."
+        : isArtist
+          ? selectedArtist
+            ? `在 ${selectedArtist} 中搜尋歌名或編曲者...`
+            : "搜尋歌手或歌名..."
+          : "搜尋歌名、歌手、分類或編曲者...";
     }
 
     async function renderSongList() {
       syncBrowseTabs();
       const q = el.search.value.trim();
+
+      if (browseMode === "playlist") {
+        el.artistBar.hidden = true;
+        el.artistGrid.hidden = true;
+        el.playlistBar.hidden = false;
+        el.playlistBar.innerHTML = "";
+
+        const songById = new Map(allIndexSongs.map((s) => [s.id, s]));
+        const activePl = playlists.find((p) => p.id === selectedPlaylistId) ?? null;
+
+        if (!activePl) {
+          selectedPlaylistId = null;
+          el.playlistList.hidden = false;
+          el.songList.hidden = true;
+          el.playlistList.innerHTML = "";
+
+          const actWrap = document.createElement("div");
+          actWrap.className = "playlist-bar-actions";
+          const btnNew = document.createElement("button");
+          btnNew.type = "button";
+          btnNew.className = "primary";
+          btnNew.textContent = "＋ 新增歌單";
+          btnNew.addEventListener("click", () => {
+            const name = prompt("請輸入新歌單名稱：", `我的歌單 ${playlists.length + 1}`);
+            if (name === null) return;
+            const created = createPlaylist(name);
+            selectedPlaylistId = created.id;
+            renderSongList();
+          });
+          const btnImp = document.createElement("button");
+          btnImp.type = "button";
+          btnImp.textContent = "📥 匯入編碼";
+          btnImp.addEventListener("click", () => openShareDialog(null));
+          actWrap.append(btnNew, btnImp);
+          el.playlistBar.appendChild(actWrap);
+
+          const filtered = playlists.filter((pl) => !q || pl.name.toLowerCase().includes(q.toLowerCase()));
+          el.songCount.textContent = `共 ${playlists.length} 個本地歌單 · 點擊開啟`;
+
+          if (!filtered.length) {
+            const empty = document.createElement("div");
+            empty.className = "song-meta";
+            empty.style.padding = "0.75rem 0.25rem";
+            empty.textContent = playlists.length
+              ? "找不到符合的歌單名稱。"
+              : "尚無歌單，點「＋ 新增歌單」或播歌時點「＋ 加入歌單」開始建立！";
+            el.playlistList.appendChild(empty);
+          } else {
+            for (const pl of filtered) {
+              const card = document.createElement("div");
+              card.className = "playlist-card";
+              const info = document.createElement("div");
+              info.className = "playlist-card-info";
+              const nm = document.createElement("div");
+              nm.className = "playlist-card-name";
+              nm.textContent = pl.name;
+              const mt = document.createElement("div");
+              mt.className = "playlist-card-meta";
+              mt.textContent = `${pl.items.length} 首曲目`;
+              info.append(nm, mt);
+              card.addEventListener("click", () => {
+                selectedPlaylistId = pl.id;
+                el.search.value = "";
+                renderSongList();
+              });
+
+              const btns = document.createElement("div");
+              btns.className = "playlist-bar-actions";
+              const bShare = document.createElement("button");
+              bShare.type = "button";
+              bShare.className = "pl-mini-btn";
+              bShare.textContent = "📤";
+              bShare.title = "分享歌單編碼";
+              bShare.addEventListener("click", (e) => {
+                e.stopPropagation();
+                openShareDialog(pl);
+              });
+              const bDel = document.createElement("button");
+              bDel.type = "button";
+              bDel.className = "pl-mini-btn";
+              bDel.textContent = "🗑";
+              bDel.title = "刪除歌單";
+              bDel.addEventListener("click", (e) => {
+                e.stopPropagation();
+                if (!confirm(`確定刪除歌單「${pl.name}」嗎？`)) return;
+                playlists = playlists.filter((x) => x.id !== pl.id);
+                savePlaylistsToStorage();
+                renderSongList();
+              });
+              btns.append(bShare, bDel);
+              card.append(info, btns);
+              el.playlistList.appendChild(card);
+            }
+          }
+          syncButtons();
+          return;
+        }
+
+        // 已開啟單一歌單
+        el.playlistList.hidden = true;
+        el.songList.hidden = false;
+
+        const left = document.createElement("div");
+        left.className = "artist-bar-left";
+        const backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.className = "artist-back-btn";
+        backBtn.textContent = "← 歌單";
+        backBtn.addEventListener("click", () => {
+          selectedPlaylistId = null;
+          el.search.value = "";
+          renderSongList();
+        });
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "artist-active-name";
+        titleSpan.textContent = activePl.name;
+        left.append(backBtn, titleSpan);
+
+        const right = document.createElement("div");
+        right.className = "playlist-bar-actions";
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.className = "primary";
+        playBtn.textContent = "▶ 播放";
+        playBtn.disabled = activePl.items.length === 0;
+        playBtn.addEventListener("click", () => {
+          if (!cachedSongs.length) return;
+          player.unlockMediaChannel();
+          const idx = shuffleEnabled ? Math.floor(Math.random() * cachedSongs.length) : 0;
+          const target = cachedSongs[idx];
+          const plItem = activePl.items.find((x) => x.id === target.id);
+          const vIdx = plItem?.v
+            ? Math.max(0, (target.versions ?? []).findIndex((v) => v.name === plItem.v))
+            : null;
+          selectSong(target.id, true, { randomVersion: shuffleEnabled && !plItem?.v, versionIndex: vIdx >= 0 ? vIdx : null });
+        });
+        const shareBtn = document.createElement("button");
+        shareBtn.type = "button";
+        shareBtn.textContent = "📤";
+        shareBtn.title = "分享歌單編碼";
+        shareBtn.addEventListener("click", () => openShareDialog(activePl));
+        const renameBtn = document.createElement("button");
+        renameBtn.type = "button";
+        renameBtn.textContent = "✎";
+        renameBtn.title = "重新命名";
+        renameBtn.addEventListener("click", () => {
+          const next = prompt("重新命名歌單：", activePl.name);
+          if (next === null || !next.trim()) return;
+          activePl.name = next.trim().slice(0, 40);
+          activePl.updatedAt = Date.now();
+          savePlaylistsToStorage();
+          renderSongList();
+        });
+        right.append(playBtn, shareBtn, renameBtn);
+        el.playlistBar.append(left, right);
+
+        const resolvedEntries = activePl.items
+          .map((it, rawIndex) => ({ it, rawIndex, song: songById.get(it.id) }))
+          .filter((e) => e.song && matchesSongQuery(e.song, q));
+        cachedSongs = resolvedEntries.map((e) => e.song);
+        el.songCount.textContent = `歌單模式 · ${resolvedEntries.length} 首曲目`;
+
+        el.songList.innerHTML = "";
+        if (!resolvedEntries.length) {
+          const empty = document.createElement("div");
+          empty.className = "song-meta";
+          empty.style.padding = "0.75rem 0.25rem";
+          empty.textContent = activePl.items.length
+            ? "此歌單內沒有符合搜尋的曲目。"
+            : "歌單目前是空的，請切換到分類／歌手播放曲目並點「＋ 加入歌單」。";
+          el.songList.appendChild(empty);
+        } else {
+          for (const { it, rawIndex, song } of resolvedEntries) {
+            const row = document.createElement("div");
+            row.className = "pl-song-row";
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "song-item" + (song.id === selectedSongId ? " active" : "");
+            btn.dataset.songId = song.id;
+            const t = document.createElement("span");
+            t.className = "song-title";
+            t.textContent = song.title;
+            const m = document.createElement("span");
+            m.className = "song-meta";
+            m.textContent = `${it.v ? `版本：${it.v} · ` : ""}${(song.categories ?? []).join(" / ")}`;
+            btn.append(t, m);
+            btn.addEventListener("click", () => {
+              player.unlockMediaChannel();
+              const vIdx = it.v
+                ? (song.versions ?? []).findIndex((v) => v.name === it.v)
+                : -1;
+              selectSong(song.id, true, { versionIndex: vIdx >= 0 ? vIdx : null });
+            });
+
+            const upBtn = document.createElement("button");
+            upBtn.type = "button";
+            upBtn.className = "pl-mini-btn";
+            upBtn.textContent = "↑";
+            upBtn.title = "上移";
+            upBtn.disabled = rawIndex === 0;
+            upBtn.addEventListener("click", () => {
+              if (rawIndex <= 0) return;
+              const [moved] = activePl.items.splice(rawIndex, 1);
+              activePl.items.splice(rawIndex - 1, 0, moved);
+              activePl.updatedAt = Date.now();
+              savePlaylistsToStorage();
+              renderSongList();
+            });
+
+            const rmBtn = document.createElement("button");
+            rmBtn.type = "button";
+            rmBtn.className = "pl-mini-btn";
+            rmBtn.textContent = "✕";
+            rmBtn.title = "移除曲目";
+            rmBtn.addEventListener("click", () => {
+              activePl.items.splice(rawIndex, 1);
+              activePl.updatedAt = Date.now();
+              savePlaylistsToStorage();
+              renderSongList();
+            });
+
+            row.append(btn, upBtn, rmBtn);
+            el.songList.appendChild(row);
+          }
+        }
+        syncButtons();
+        return;
+      }
+
+      // 分類或歌手模式時隱藏歌單列
+      el.playlistBar.hidden = true;
+      el.playlistList.hidden = true;
 
       if (browseMode === "artist") {
         if (!artistDirectory.length) {
@@ -2694,6 +3124,55 @@
       localStorage.setItem("java_music_demo:browseMode", browseMode);
       renderSongList();
     });
+    if (el.tabModePlaylist) {
+      el.tabModePlaylist.addEventListener("click", () => {
+        browseMode = "playlist";
+        localStorage.setItem("java_music_demo:browseMode", browseMode);
+        renderSongList();
+      });
+    }
+    if (el.btnAddToPlaylist) {
+      el.btnAddToPlaylist.addEventListener("click", openAddToPlaylistDialog);
+    }
+    el.btnClosePlDialog.addEventListener("click", () => el.playlistDialog.close());
+    el.btnPlCreateAndAdd.addEventListener("click", () => {
+      const name = el.plNewNameInput.value.trim();
+      const pl = createPlaylist(name);
+      el.plNewNameInput.value = "";
+      if (selectedSongId) addSongToPlaylist(pl, selectedSongId, getCurrentVersionName());
+      el.plPickerMsg.textContent = `已建立並加入「${pl.name}」`;
+      openAddToPlaylistDialog();
+      if (browseMode === "playlist") renderSongList();
+    });
+    el.btnCloseSharePl.addEventListener("click", () => el.sharePlaylistDialog.close());
+    el.btnCopyPlCode.addEventListener("click", async () => {
+      const ok = await copyTextSafe(el.sharePlCode.value);
+      el.sharePlMsg.textContent = ok ? "已複製分享編碼！" : "請手動選取上方文字複製。";
+    });
+    el.btnCopyPlLink.addEventListener("click", async () => {
+      const base = `${location.origin}${location.pathname}`;
+      const link = `${base}#pl=${el.sharePlCode.value.trim()}`;
+      const ok = await copyTextSafe(link);
+      el.sharePlMsg.textContent = ok ? "已複製分享連結！" : "請手動複製網址連結。";
+    });
+    el.btnImportPlCode.addEventListener("click", () => {
+      try {
+        const decoded = decodePlaylistCode(el.sharePlCode.value);
+        const pl = createPlaylist(decoded.name);
+        pl.items = decoded.items;
+        pl.updatedAt = Date.now();
+        savePlaylistsToStorage();
+        selectedPlaylistId = pl.id;
+        browseMode = "playlist";
+        localStorage.setItem("java_music_demo:browseMode", browseMode);
+        el.sharePlMsg.textContent = `匯入成功：「${pl.name}」（${pl.items.length} 首）`;
+        renderSongList();
+        setTimeout(() => el.sharePlaylistDialog.close(), 500);
+      } catch (err) {
+        el.sharePlMsg.textContent = err?.message ?? "匯入失敗，請確認編碼是否完整。";
+      }
+    });
+
     el.tabModeArtist.addEventListener("click", () => {
       browseMode = "artist";
       localStorage.setItem("java_music_demo:browseMode", browseMode);
@@ -2812,7 +3291,7 @@
         location.hostname === "localhost" ||
         location.hostname === "127.0.0.1")
     ) {
-      navigator.serviceWorker.register("./sw.js").catch(() => { });
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 
     // 離線狀態提示與手機本機快取管理
@@ -3088,6 +3567,18 @@
       }
 
       await rebuildArtistDirectory();
+      if (location.hash.startsWith("#pl=JMPL1:")) {
+        try {
+          const decoded = decodePlaylistCode(location.hash);
+          const pl = createPlaylist(decoded.name);
+          pl.items = decoded.items;
+          pl.updatedAt = Date.now();
+          savePlaylistsToStorage();
+          selectedPlaylistId = pl.id;
+          browseMode = "playlist";
+          history.replaceState(null, "", location.pathname + location.search);
+        } catch {}
+      }
       await renderSongList();
       // 預設載入第一首（不自動播，等待使用者點擊播放以通過瀏覽器音訊政策）
       const pool = allIndexSongs.length ? allIndexSongs : cachedSongs;
@@ -3098,5 +3589,4 @@
     }
   </script>
 </body>
-
 </html>

@@ -516,7 +516,7 @@ export class PianoSynthesizer extends EventTarget {
         try {
           audioEl.currentTime = 0;
           const p = audioEl.play();
-          if (p && typeof p.catch === "function") p.catch(() => { });
+          if (p && typeof p.catch === "function") p.catch(() => {});
         } catch {
           // 忽略重啟例外
         }
@@ -608,7 +608,7 @@ export class PianoSynthesizer extends EventTarget {
     if (ctx.state !== "running" && typeof ctx.resume === "function") {
       try {
         const p = ctx.resume();
-        if (p && typeof p.catch === "function") p.catch(() => { });
+        if (p && typeof p.catch === "function") p.catch(() => {});
       } catch {
         // 忽略預解鎖錯誤
       }
@@ -636,7 +636,7 @@ export class PianoSynthesizer extends EventTarget {
       !this._preloadPromise &&
       typeof this._fetchImpl === "function"
     ) {
-      this.preloadSamples().catch(() => { });
+      this.preloadSamples().catch(() => {});
     }
 
     return ctx;
@@ -971,7 +971,7 @@ export class PianoSynthesizer extends EventTarget {
   setEngineMode(mode) {
     this._engineMode = mode === "synth" ? "synth" : "sample";
     if (this._engineMode === "sample" && this._sampleBuffers.size === 0 && typeof window !== "undefined") {
-      this.preloadSamples().catch(() => { });
+      this.preloadSamples().catch(() => {});
     }
   }
 
@@ -1232,7 +1232,7 @@ export class PianoSynthesizer extends EventTarget {
             ampGain.gain.setValueAtTime(0, time);
             osc1.stop(time);
             osc2.stop(time);
-            try { thumpSrc.stop(time); } catch { }
+            try { thumpSrc.stop(time); } catch {}
             return;
           }
           ampGain.gain.cancelScheduledValues(time);
@@ -1543,7 +1543,7 @@ export class MusicPlayer extends EventTarget {
           this._schedulerTick();
         } else {
           const p = this.synth.resume?.();
-          if (p && typeof p.catch === "function") p.catch(() => { });
+          if (p && typeof p.catch === "function") p.catch(() => {});
           this._startSchedulerTimer();
           this._schedulerTick();
         }
@@ -1563,7 +1563,7 @@ export class MusicPlayer extends EventTarget {
         this.synth.unlockAudio();
       } else {
         const p = this.synth.resume?.();
-        if (p && typeof p.catch === "function") p.catch(() => { });
+        if (p && typeof p.catch === "function") p.catch(() => {});
       }
     } catch {
       // 忽略預解鎖錯誤
@@ -1734,7 +1734,7 @@ export class MusicPlayer extends EventTarget {
         if (this._bgRenderUrl && this._bgRenderUrl !== url) {
           try {
             URL.revokeObjectURL(this._bgRenderUrl);
-          } catch { }
+          } catch {}
         }
         this._bgRenderUrl = url;
         this._bgRenderKey = key;
@@ -1820,7 +1820,7 @@ export class MusicPlayer extends EventTarget {
     if (Math.abs(audioEl.currentTime - targetSec) > 0.35 && targetSec > 0) {
       try {
         audioEl.currentTime = targetSec;
-      } catch { }
+      } catch {}
     }
     this._status = "playing";
     this._setMediaSessionPlaybackState("playing");
@@ -1928,7 +1928,7 @@ export class MusicPlayer extends EventTarget {
     if (this._bgAudioActive && this._bgAudioEl) {
       try {
         this._bgAudioEl.pause();
-      } catch { }
+      } catch {}
     }
     this._clearTimer();
     this.synth.stopAll();
@@ -1946,7 +1946,7 @@ export class MusicPlayer extends EventTarget {
       try {
         this._bgAudioEl.pause();
         this._bgAudioEl.currentTime = 0;
-      } catch { }
+      } catch {}
     }
     this._bgAudioActive = false;
     if (!keepMediaChannel) {
@@ -1966,7 +1966,7 @@ export class MusicPlayer extends EventTarget {
       this._songOffsetMs = clamped;
       try {
         this._bgAudioEl.currentTime = clamped / 1000;
-      } catch { }
+      } catch {}
       this._updateMediaSessionPosition(true);
       this._emitState();
       return;
@@ -2050,10 +2050,10 @@ export class MusicPlayer extends EventTarget {
         : null,
       version: this._version
         ? {
-          name: this._version.name,
-          noteCount: this._notes.length,
-          durationMs: this._durationMs,
-        }
+            name: this._version.name,
+            noteCount: this._notes.length,
+            durationMs: this._durationMs,
+          }
         : null,
     };
   }
@@ -2074,7 +2074,7 @@ export class MusicPlayer extends EventTarget {
     const ctx = this.synth.audioContext;
     if (ctx.state && ctx.state !== "running") {
       const p = this.synth.resume?.();
-      if (p && typeof p.catch === "function") p.catch(() => { });
+      if (p && typeof p.catch === "function") p.catch(() => {});
     }
     const now = ctx.currentTime;
     const isHidden = typeof document !== "undefined" && document.hidden;
@@ -2182,7 +2182,7 @@ export class MusicPlayer extends EventTarget {
     };
 
     setHandler("play", () => {
-      this.play().catch(() => { });
+      this.play().catch(() => {});
     });
     setHandler("pause", () => {
       this.pause();
@@ -2200,15 +2200,15 @@ export class MusicPlayer extends EventTarget {
     });
     setHandler("seekbackward", (details) => {
       const offsetMs = (details?.seekOffset ?? 10) * 1000;
-      this.seek(this.getCurrentTimeMs() - offsetMs).catch(() => { });
+      this.seek(this.getCurrentTimeMs() - offsetMs).catch(() => {});
     });
     setHandler("seekforward", (details) => {
       const offsetMs = (details?.seekOffset ?? 10) * 1000;
-      this.seek(this.getCurrentTimeMs() + offsetMs).catch(() => { });
+      this.seek(this.getCurrentTimeMs() + offsetMs).catch(() => {});
     });
     setHandler("seekto", (details) => {
       if (typeof details?.seekTime === "number") {
-        this.seek(details.seekTime * 1000).catch(() => { });
+        this.seek(details.seekTime * 1000).catch(() => {});
       }
     });
   }
