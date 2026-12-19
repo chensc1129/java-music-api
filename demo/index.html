@@ -2379,7 +2379,20 @@
 
     async function playNext({ random = shuffleEnabled } = {}) {
       const nextId = pickNextSongId({ random });
-      if (nextId) await selectSong(nextId, true, { randomVersion: random });
+      if (!nextId) return;
+      if (browseMode === "playlist" && selectedPlaylistId) {
+        const activePl = playlists.find((p) => p.id === selectedPlaylistId);
+        const plItem = activePl?.items.find((x) => x.id === nextId);
+        if (plItem?.v) {
+          const songMeta = allIndexSongs.find((s) => s.id === nextId);
+          const vIdx = (songMeta?.versions ?? []).findIndex((v) => v.name === plItem.v);
+          if (vIdx >= 0) {
+            await selectSong(nextId, true, { randomVersion: false, versionIndex: vIdx });
+            return;
+          }
+        }
+      }
+      await selectSong(nextId, true, { randomVersion: random });
     }
 
     async function playPrev() {
@@ -2719,6 +2732,38 @@
       if (!el.playlistDialog.open) el.playlistDialog.showModal();
     }
 
+
+    function playPlaylist(pl, { shuffle = false } = {}) {
+      if (!pl || !pl.items.length) return;
+      const songById = new Map(allIndexSongs.map((s) => [s.id, s]));
+      const resolved = pl.items
+        .map((it) => ({ it, song: songById.get(it.id) }))
+        .filter((e) => e.song);
+      if (!resolved.length) return;
+
+      selectedPlaylistId = pl.id;
+      browseMode = "playlist";
+      localStorage.setItem("java_music_demo:browseMode", browseMode);
+      if (shuffle) {
+        shuffleEnabled = true;
+        localStorage.setItem("java_music_demo:shuffle", "1");
+        syncPlaybackModeButtons();
+      }
+      cachedSongs = resolved.map((e) => e.song);
+      renderSongList();
+
+      player.unlockMediaChannel();
+      const idx = shuffle ? Math.floor(Math.random() * resolved.length) : 0;
+      const { it, song } = resolved[idx];
+      const vIdx = it.v
+        ? (song.versions ?? []).findIndex((v) => v.name === it.v)
+        : -1;
+      selectSong(song.id, true, {
+        randomVersion: shuffle && !it.v,
+        versionIndex: vIdx >= 0 ? vIdx : null,
+      });
+    }
+
     function matchesSongQuery(song, q) {
       if (!q) return true;
       const needle = q.toLowerCase();
@@ -2859,6 +2904,16 @@
 
               const btns = document.createElement("div");
               btns.className = "playlist-bar-actions";
+              const bShuffle = document.createElement("button");
+              bShuffle.type = "button";
+              bShuffle.className = "pl-mini-btn";
+              bShuffle.textContent = "🔀";
+              bShuffle.title = "隨機播放此歌單";
+              bShuffle.disabled = pl.items.length === 0;
+              bShuffle.addEventListener("click", (e) => {
+                e.stopPropagation();
+                playPlaylist(pl, { shuffle: true });
+              });
               const bShare = document.createElement("button");
               bShare.type = "button";
               bShare.className = "pl-mini-btn";
@@ -2880,7 +2935,7 @@
                 savePlaylistsToStorage();
                 renderSongList();
               });
-              btns.append(bShare, bDel);
+              btns.append(bShuffle, bShare, bDel);
               card.append(info, btns);
               el.playlistList.appendChild(card);
             }
@@ -2917,15 +2972,15 @@
         playBtn.textContent = "▶ 播放";
         playBtn.disabled = activePl.items.length === 0;
         playBtn.addEventListener("click", () => {
-          if (!cachedSongs.length) return;
-          player.unlockMediaChannel();
-          const idx = shuffleEnabled ? Math.floor(Math.random() * cachedSongs.length) : 0;
-          const target = cachedSongs[idx];
-          const plItem = activePl.items.find((x) => x.id === target.id);
-          const vIdx = plItem?.v
-            ? Math.max(0, (target.versions ?? []).findIndex((v) => v.name === plItem.v))
-            : null;
-          selectSong(target.id, true, { randomVersion: shuffleEnabled && !plItem?.v, versionIndex: vIdx >= 0 ? vIdx : null });
+          playPlaylist(activePl, { shuffle: false });
+        });
+        const shuffleBtn = document.createElement("button");
+        shuffleBtn.type = "button";
+        shuffleBtn.textContent = "🔀 隨機";
+        shuffleBtn.title = "開啟隨機播放並從此歌單隨機起播";
+        shuffleBtn.disabled = activePl.items.length === 0;
+        shuffleBtn.addEventListener("click", () => {
+          playPlaylist(activePl, { shuffle: true });
         });
         const shareBtn = document.createElement("button");
         shareBtn.type = "button";
@@ -2944,7 +2999,7 @@
           savePlaylistsToStorage();
           renderSongList();
         });
-        right.append(playBtn, shareBtn, renameBtn);
+        right.append(playBtn, shuffleBtn, shareBtn, renameBtn);
         el.playlistBar.append(left, right);
 
         const resolvedEntries = activePl.items
