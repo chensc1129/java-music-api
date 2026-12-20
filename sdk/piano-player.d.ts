@@ -4,7 +4,7 @@ export const SALAMANDER_BASE_URL: string;
 
 export type MediaChannelMode = "auto" | "media-element" | "stream" | "silent-audio" | "none";
 
-export function detectMediaChannelMode(ctx?: AudioContext): "media-element" | "none";
+export function detectMediaChannelMode(): "media-element" | "none";
 
 export function audioBufferToWavBlob(audioBuffer: AudioBuffer): Blob;
 
@@ -78,6 +78,7 @@ export class PianoSynthesizer extends EventTarget {
   renderNotesToWavBlob(options: RenderNotesOptions): Promise<Blob | null>;
   renderNotesToBuffer(options: RenderNotesOptions): Promise<AudioBuffer | null>;
   stopAll(): void;
+  destroy(): void;
 }
 
 export type PlayerStatus = "idle" | "ready" | "playing" | "paused";
@@ -151,6 +152,7 @@ export class MusicPlayer extends EventTarget {
   play(): Promise<void>;
   pause(): void;
   stop(options?: { keepMediaChannel?: boolean }): void;
+  destroy(): void;
   seek(targetMs: number): Promise<void>;
   setTempo(tempo: number): void;
   setTranspose(semitones: number): void;

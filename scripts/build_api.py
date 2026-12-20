@@ -30,26 +30,34 @@ API_VERSION = "1.0.0"
 TICK_MS = 50
 TPS = 20
 
-GENRE_CATEGORIES = {
-    "現代流行",
-    "現代抒情",
-    "動漫 OST",
-    "古典經典",
-    "爵士與散拍",
-    "遊戲 OST",
-    "推薦歌單",
-    "某人的珍藏",
-    "日文快速",
-    "電音流行",
-    "meme",
-    "With AI",
-    "Undertale",
-    "KPop Demon Hunters",
-}
-SUFFIX_ARTIST_TITLES = {
-    "Blinding Lights_The Weeknd": "The Weeknd",
-}
-OTHER_ARTIST_LABEL = "其他 / 合輯"
+def _load_artist_rules_from_sdk(sdk_path: Path) -> tuple[set[str], dict[str, str], str]:
+    """Load genre/artist classification rules from sdk/music-api.js as single source of truth."""
+    source = sdk_path.read_text(encoding="utf-8")
+
+    label_match = re.search(r'export\s+const\s+OTHER_ARTIST_LABEL\s*=\s*"([^"]+)"', source)
+    if not label_match:
+        raise RuntimeError(f"Could not find OTHER_ARTIST_LABEL in {sdk_path}")
+    other_label = label_match.group(1)
+
+    genre_match = re.search(r"const\s+GENRE_CATEGORIES\s*=\s*new\s+Set\(\[(.*?)\]\);", source, re.S)
+    if not genre_match:
+        raise RuntimeError(f"Could not find GENRE_CATEGORIES in {sdk_path}")
+    genres = set(re.findall(r'"((?:\\.|[^"\\])*)"', genre_match.group(1)))
+    if not genres:
+        raise RuntimeError(f"Parsed empty GENRE_CATEGORIES from {sdk_path}")
+
+    suffix_match = re.search(r"const\s+SUFFIX_ARTIST_TITLES\s*=\s*new\s+Map\(\[(.*?)\]\);", source, re.S)
+    if not suffix_match:
+        raise RuntimeError(f"Could not find SUFFIX_ARTIST_TITLES in {sdk_path}")
+    suffix_pairs = re.findall(r'\[\s*"((?:\\.|[^"\\])*)"\s*,\s*"((?:\\.|[^"\\])*)"\s*\]', suffix_match.group(1))
+    suffix_map = {k: v for k, v in suffix_pairs}
+
+    return genres, suffix_map, other_label
+
+
+GENRE_CATEGORIES, SUFFIX_ARTIST_TITLES, OTHER_ARTIST_LABEL = _load_artist_rules_from_sdk(
+    Path(__file__).resolve().parent.parent / "sdk" / "music-api.js"
+)
 
 
 def read_varint(buf: bytes, pos: int) -> tuple[int, int]:
@@ -493,7 +501,16 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
         else:
             (out_dir / "index.html").write_text(SITE_HTML, encoding="utf-8")
 
-        for pwa_file in ("manifest.webmanifest", "sw.js", "keepalive.mp3"):
+        demo_css = demo_dir / "styles.css"
+        if demo_css.exists():
+            shutil.copy2(demo_css, out_dir / "styles.css")
+
+        demo_js = demo_dir / "app.js"
+        if demo_js.exists():
+            js = demo_js.read_text(encoding="utf-8").replace("../sdk/", "./sdk/")
+            (out_dir / "app.js").write_text(js, encoding="utf-8")
+
+        for pwa_file in ("manifest.webmanifest", "keepalive.mp3"):
             src_file = demo_dir / pwa_file
             if src_file.exists():
                 shutil.copy2(src_file, out_dir / pwa_file)
@@ -504,6 +521,36 @@ def build(input_path: Path, out_dir: Path, with_site: bool = False) -> dict:
             if icons_dst.exists():
                 shutil.rmtree(icons_dst)
             shutil.copytree(icons_src, icons_dst)
+
+        sw_src = demo_dir / "sw.js"
+        if sw_src.exists():
+            hasher = hashlib.sha256()
+            shell_files = [
+                out_dir / "index.html",
+                out_dir / "styles.css",
+                out_dir / "app.js",
+                out_dir / "manifest.webmanifest",
+                out_dir / "keepalive.mp3",
+            ]
+            if sdk_dst.exists():
+                shell_files.extend(sorted(p for p in sdk_dst.rglob("*.js") if p.is_file()))
+            if icons_dst.exists():
+                shell_files.extend(sorted(p for p in icons_dst.rglob("*") if p.is_file()))
+            for shell_file in shell_files:
+                if shell_file.exists():
+                    hasher.update(shell_file.relative_to(out_dir).as_posix().encode("utf-8"))
+                    hasher.update(b"\0")
+                    hasher.update(shell_file.read_bytes())
+                    hasher.update(b"\0")
+            cache_version = hasher.hexdigest()[:12]
+            sw_text = sw_src.read_text(encoding="utf-8")
+            sw_text = re.sub(
+                r'const\s+APP_CACHE\s*=\s*"[^"]+";',
+                f'const APP_CACHE = "java-music-app-{cache_version}";',
+                sw_text,
+                count=1,
+            )
+            (out_dir / "sw.js").write_text(sw_text, encoding="utf-8")
 
     return manifest
 

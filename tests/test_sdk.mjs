@@ -291,9 +291,27 @@ test("錯誤處理：找不到曲目或全部端點失效拋出 MusicApiError", 
 
 test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與離線快取完整", () => {
   assert.ok(fs.existsSync(path.join(DIST_DIR, "sdk/piano-player.js")));
+  for (const modFile of [
+    "sdk/player/constants.js",
+    "sdk/player/dsp.js",
+    "sdk/player/pcm-worker.js",
+    "sdk/player/synthesizer.js",
+    "sdk/player/music-player.js",
+  ]) {
+    assert.ok(fs.existsSync(path.join(DIST_DIR, modFile)), `Missing module: ${modFile}`);
+  }
   const swPath = path.join(DIST_DIR, "sw.js");
   assert.ok(fs.existsSync(swPath));
   const swText = fs.readFileSync(swPath, "utf8");
+  for (const modFile of [
+    "./sdk/player/constants.js",
+    "./sdk/player/dsp.js",
+    "./sdk/player/pcm-worker.js",
+    "./sdk/player/synthesizer.js",
+    "./sdk/player/music-player.js",
+  ]) {
+    assert.ok(swText.includes(modFile), `Missing SW precache entry: ${modFile}`);
+  }
   assert.ok(swText.includes("DATA_CACHE"));
   assert.ok(swText.includes("songs_java.bin.gz"));
 
@@ -308,32 +326,48 @@ test("播放演示建置：dist/index.html、PWA manifest、Service Worker 與�
   assert.ok(fs.existsSync(path.join(DIST_DIR, "icons/icon-180.png")));
 
   const html = fs.readFileSync(path.join(DIST_DIR, "index.html"), "utf8");
-  assert.ok(html.includes("./sdk/music-api.js"));
-  assert.ok(html.includes("./sdk/piano-player.js"));
+  const cssPath = path.join(DIST_DIR, "styles.css");
+  const appJsPath = path.join(DIST_DIR, "app.js");
+  assert.ok(fs.existsSync(cssPath));
+  assert.ok(fs.existsSync(appJsPath));
+  const css = fs.readFileSync(cssPath, "utf8");
+  const appJs = fs.readFileSync(appJsPath, "utf8");
+  const siteBundle = `${html}\n${css}\n${appJs}`;
+
+  assert.ok(html.includes("./styles.css"));
+  assert.ok(html.includes("./app.js"));
+  assert.ok(swText.includes("./styles.css"));
+  assert.ok(swText.includes("./app.js"));
+  assert.match(swText, /const APP_CACHE = "java-music-app-[0-9a-f]{12}";/);
+  assert.match(swText, /if \(url\.pathname\.includes\("\/icons\/"\)\)\s*\{\s*event\.respondWith\(cacheFirst\(request, APP_CACHE\)\);/);
+
+  assert.ok(appJs.includes("./sdk/music-api.js"));
+  assert.ok(appJs.includes("./sdk/piano-player.js"));
   assert.ok(html.includes("./manifest.webmanifest"));
   assert.ok(html.includes("apple-touch-icon"));
-  assert.ok(html.includes("./sw.js"));
+  assert.ok(appJs.includes("./sw.js"));
   assert.ok(fs.existsSync(path.join(DIST_DIR, "keepalive.mp3")));
   assert.ok(swText.includes("./keepalive.mp3"));
-  assert.ok(html.includes("./keepalive.mp3"));
+  assert.ok(appJs.includes("./keepalive.mp3"));
   assert.ok(html.includes("btnInstall"));
   assert.ok(html.includes("btnCache"));
   assert.ok(html.includes("cacheDialog"));
   assert.ok(html.includes("offlineBadge"));
-  assert.ok(html.includes("scrollbar-width: none"));
-  assert.ok(html.includes("::-webkit-scrollbar"));
+  assert.ok(css.includes("scrollbar-width: none"));
+  assert.ok(css.includes("::-webkit-scrollbar"));
   assert.ok(html.includes("tabModeArtist"));
   assert.ok(html.includes("artistGrid"));
   assert.ok(html.includes("artistBar"));
-  assert.ok(html.includes("./api/v1/artists.json"));
-  assert.ok(html.includes("randomVersion"));
-  assert.ok(html.includes("laneX"));
+  assert.ok(appJs.includes("./api/v1/artists.json"));
+  assert.ok(appJs.includes("randomVersion"));
+  assert.ok(appJs.includes("laneX"));
   assert.ok(html.includes("themeMenu"));
-  assert.ok(html.includes("java_music_demo:theme"));
+  assert.ok(siteBundle.includes("java_music_demo:theme"));
   for (const themeKey of ["obsidian", "ivory", "nordic", "sakura", "emerald"]) {
     assert.ok(html.includes(`data-theme-choice="${themeKey}"`), `Missing theme option: ${themeKey}`);
   }
   assert.ok(!html.includes("../sdk/"));
+  assert.ok(!appJs.includes("../sdk/"));
 });
 
 test("請求管理：離線斷網時自動回退過期快取（stale-if-error）", async () => {
@@ -811,6 +845,93 @@ test("行動端相容性：iOS AudioSession 先於 AudioContext 建立、interru
     else delete globalThis.document;
     if (origAudioCtxDesc) Object.defineProperty(globalThis, "AudioContext", origAudioCtxDesc);
     else delete globalThis.AudioContext;
+  }
+});
+
+test("生命週期清理：PianoSynthesizer.destroy() 與 MusicPlayer.destroy() 可重複呼叫並移除監聽器", () => {
+  const removed = [];
+  const mockCtx = {
+    state: "running",
+    currentTime: 0,
+    sampleRate: 44100,
+    closed: false,
+    addEventListener() {},
+    removeEventListener(type, fn) {
+      removed.push(`ctx:${type}:${typeof fn}`);
+    },
+    close() {
+      this.closed = true;
+      this.state = "closed";
+      return Promise.resolve();
+    },
+    createBiquadFilter() {
+      return { type: "", frequency: { value: 0 }, Q: { value: 0 }, gain: { value: 0, setTargetAtTime() {} }, connect() {} };
+    },
+    createDynamicsCompressor() {
+      return { threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 }, connect() {} };
+    },
+    createGain() {
+      return { gain: { value: 0 }, connect() {}, disconnect() {} };
+    },
+    createConvolver() {
+      return { buffer: null, connect() {} };
+    },
+    createBuffer(ch, len) {
+      const data = new Float32Array(len);
+      return { numberOfChannels: ch, length: len, getChannelData: () => data };
+    },
+    createPeriodicWave() {
+      return {};
+    },
+  };
+
+  // 傳入外部 AudioContext：destroy() 應移除監聽器，但不應關閉呼叫端擁有的 ctx
+  const externalSynth = new PianoSynthesizer({ audioContext: mockCtx, autoPreload: false });
+  externalSynth.audioContext;
+  const externalPlayer = new MusicPlayer({ synthesizer: externalSynth, mediaSession: false });
+  externalPlayer.destroy();
+  externalPlayer.destroy();
+  externalSynth.destroy();
+  externalSynth.destroy();
+  assert.equal(mockCtx.closed, false);
+  assert.ok(removed.some((entry) => entry.startsWith("ctx:statechange:")));
+
+  // 自建 synth 的 MusicPlayer：destroy() 應移除 synth 監聽器並呼叫 synth.destroy()
+  const synthRemoved = [];
+  const origDocDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const docRemoved = [];
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      hidden: false,
+      addEventListener() {},
+      removeEventListener(type, fn) {
+        docRemoved.push(`${type}:${typeof fn}`);
+      },
+    },
+  });
+  try {
+    const ownedPlayer = new MusicPlayer({ autoPreload: false, mediaSession: false });
+    const origRemove = ownedPlayer.synth.removeEventListener.bind(ownedPlayer.synth);
+    ownedPlayer.synth.removeEventListener = (type, fn) => {
+      synthRemoved.push(type);
+      return origRemove(type, fn);
+    };
+    let synthDestroyCalls = 0;
+    const origDestroy = ownedPlayer.synth.destroy.bind(ownedPlayer.synth);
+    ownedPlayer.synth.destroy = () => {
+      synthDestroyCalls += 1;
+      return origDestroy();
+    };
+    ownedPlayer.destroy();
+    ownedPlayer.destroy();
+    assert.equal(synthDestroyCalls, 1);
+    assert.ok(synthRemoved.includes("channelinterrupted"));
+    assert.ok(synthRemoved.includes("channelheartbeat"));
+    assert.ok(docRemoved.some((entry) => entry.startsWith("visibilitychange:")));
+  } finally {
+    if (origDocDesc) Object.defineProperty(globalThis, "document", origDocDesc);
+    else delete globalThis.document;
   }
 });
 

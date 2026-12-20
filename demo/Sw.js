@@ -5,10 +5,17 @@ const SAMPLE_CACHE = "java-music-samples-v1";
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
+  "./styles.css",
+  "./app.js",
   "./manifest.webmanifest",
   "./keepalive.mp3",
   "./sdk/music-api.js",
   "./sdk/piano-player.js",
+  "./sdk/player/constants.js",
+  "./sdk/player/dsp.js",
+  "./sdk/player/pcm-worker.js",
+  "./sdk/player/synthesizer.js",
+  "./sdk/player/music-player.js",
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -96,7 +103,7 @@ self.addEventListener("fetch", (event) => {
     }
 
     if (url.pathname.includes("/icons/")) {
-      event.respondWith(cacheFirst(request, SAMPLE_CACHE));
+      event.respondWith(cacheFirst(request, APP_CACHE));
       return;
     }
 
@@ -109,11 +116,13 @@ self.addEventListener("fetch", (event) => {
       return;
     }
 
-    // App Shell（主頁、SDK、Manifest）走 Network-First，斷網回退本地快取
+    // App Shell（主頁、樣式、腳本、SDK、Manifest）走 Network-First，斷網回退本地快取
     if (
       request.mode === "navigate" ||
       url.pathname.endsWith("/") ||
       url.pathname.endsWith("/index.html") ||
+      url.pathname.endsWith("/styles.css") ||
+      url.pathname.endsWith("/app.js") ||
       url.pathname.endsWith("/manifest.webmanifest") ||
       url.pathname.includes("/sdk/")
     ) {

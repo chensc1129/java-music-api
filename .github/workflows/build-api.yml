@@ -69,14 +69,26 @@ jobs:
             "gh-pages/api/v1/categories.json" \
             "gh-pages/api/v1/artists.json" \
             "gh-pages/index.html" \
+            "gh-pages/styles.css" \
+            "gh-pages/app.js" \
             "gh-pages/manifest.webmanifest" \
             "gh-pages/keepalive.mp3" \
             "gh-pages/sw.js" \
             "gh-pages/sdk/music-api.js" \
             "gh-pages/sdk/piano-player.js" \
+            "gh-pages/sdk/player/constants.js" \
+            "gh-pages/sdk/player/dsp.js" \
+            "gh-pages/sdk/player/pcm-worker.js" \
+            "gh-pages/sdk/player/synthesizer.js" \
+            "gh-pages/sdk/player/music-player.js" \
             "main/songs_java.bin.gz" \
             "main/sdk/music-api.js" \
-            "main/sdk/piano-player.js"; do
+            "main/sdk/piano-player.js" \
+            "main/sdk/player/constants.js" \
+            "main/sdk/player/dsp.js" \
+            "main/sdk/player/pcm-worker.js" \
+            "main/sdk/player/synthesizer.js" \
+            "main/sdk/player/music-player.js"; do
             curl -sf "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${p}" >/dev/null || true
           done
 
