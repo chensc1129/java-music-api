@@ -2280,7 +2280,7 @@
           el.btnBgMode.textContent = "🎧 背景播放：關";
         } else if (rs === "rendering") {
           const pct = Math.round((player.backgroundRenderProgress ?? 0) * 100);
-          el.btnBgMode.textContent = pct > 0 ? `🎧 背景播放：渲染中 ${pct}%` : "🎧 背景播放：渲染中…";
+          el.btnBgMode.textContent = pct > 0 ? `🎧 背景播放：等待中 ${pct}%` : "🎧 背景播放：等待中…";
         } else if (rs === "error") {
           el.btnBgMode.textContent = "🎧 背景播放：重試";
         } else {
@@ -2308,9 +2308,14 @@
         return;
       }
 
-      if (player.backgroundRenderStatus === "rendering" && mc?.active) {
-        el.channelBadge.classList.add("active");
-        el.channelBadge.textContent = "🎵 編譯中（媒體通道保持中）";
+      if (player.backgroundRenderStatus === "rendering") {
+        if (mc?.active) {
+          el.channelBadge.classList.add("active");
+          el.channelBadge.textContent = "⏳ 等待中（媒體通道保持中）";
+        } else {
+          el.channelBadge.classList.remove("active");
+          el.channelBadge.textContent = "⏳ 等待中";
+        }
         el.channelBadge.style.cursor = "default";
         return;
       }
@@ -2349,8 +2354,10 @@
     function syncButtons() {
       const s = player.getState();
       const loaded = s.status !== "idle";
+      const isRendering = player.backgroundRenderStatus === "rendering";
       const hasSongs = cachedSongs.length > 0;
-      el.btnPlay.disabled = !loaded || s.status === "playing";
+      el.btnPlay.textContent = isRendering ? "⏳ 等待中" : "▶ 播放";
+      el.btnPlay.disabled = !loaded || s.status === "playing" || isRendering;
       el.btnPause.disabled = s.status !== "playing";
       el.btnStop.disabled = !loaded || (s.status === "ready" && s.currentTimeMs === 0);
       el.btnPrev.disabled = !hasSongs;
@@ -3307,7 +3314,7 @@
     }
     player.addEventListener("renderstatechange", () => {
       syncPlaybackModeButtons();
-      syncChannelBadge();
+      syncButtons();
     });
 
     // 手機版 PWA 安裝提示與 Standalone 狀態偵測
