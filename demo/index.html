@@ -2308,6 +2308,13 @@
         return;
       }
 
+      if (player.backgroundRenderStatus === "rendering" && mc?.active) {
+        el.channelBadge.classList.add("active");
+        el.channelBadge.textContent = "🎵 編譯中（媒體通道保持中）";
+        el.channelBadge.style.cursor = "default";
+        return;
+      }
+
       if (ctxBlocked) {
         el.channelBadge.classList.remove("active");
         el.channelBadge.textContent = "🔇 點此啟用手機聲音";
@@ -3285,6 +3292,9 @@
       el.btnBgMode.addEventListener("click", async () => {
         bgRenderEnabled = !bgRenderEnabled;
         localStorage.setItem("java_music_demo:bgRenderMode", bgRenderEnabled ? "1" : "0");
+        if (bgRenderEnabled && player.getState().status === "playing") {
+          player.unlockMediaChannel();
+        }
         syncPlaybackModeButtons();
         try {
           await player.setBackgroundRenderMode(bgRenderEnabled);

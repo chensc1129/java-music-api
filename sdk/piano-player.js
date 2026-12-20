@@ -2514,6 +2514,8 @@ export class MusicPlayer extends EventTarget {
     });
     audioEl.addEventListener("ended", () => {
       if (!this._bgAudioActive) return;
+      // 切歌／編譯下一首之前先接回伴隨媒體通道，避免鎖屏中斷
+      this.synth.acquireMediaChannel?.();
       this._bgAudioActive = false;
       this._status = "ready";
       this._songOffsetMs = this._durationMs;
@@ -2556,6 +2558,11 @@ export class MusicPlayer extends EventTarget {
     }
 
     const token = ++this._bgRenderToken;
+    // 編譯／離線渲染期間也保持佔用系統媒體通道，防止手機鎖屏中斷
+    if (typeof document !== "undefined") {
+      this.synth.unlockAudio?.();
+      this.synth.acquireMediaChannel?.();
+    }
     this._bgRenderStatus = "rendering";
     this._bgRenderProgress = 0;
     this._bgRenderError = null;
@@ -2679,11 +2686,11 @@ export class MusicPlayer extends EventTarget {
         await this._ensureBackgroundAudioRendered();
         if (this._backgroundRenderMode && this._status === "playing" && !this._bgAudioActive) {
           const switchMs = this.getCurrentTimeMs();
+          this._songOffsetMs = switchMs;
+          await this._startBgAudioAt(switchMs);
           this._clearTimer();
           this.synth.stopAll();
           this.synth.releaseMediaChannel?.({ resetSession: false });
-          this._songOffsetMs = switchMs;
-          await this._startBgAudioAt(switchMs);
         }
       } catch {
         // 渲染失敗時保留原本 Web Audio 播放，不中斷使用者聽歌
@@ -2710,7 +2717,13 @@ export class MusicPlayer extends EventTarget {
     }
     const playPromise = audioEl.play();
     if (playPromise && typeof playPromise.then === "function") {
-      await playPromise;
+      try {
+        await playPromise;
+      } catch (err) {
+        this._bgAudioActive = false;
+        this._emitRenderState();
+        throw err;
+      }
     }
     if (Math.abs(audioEl.currentTime - targetSec) > 0.35 && targetSec > 0) {
       try {
@@ -2725,6 +2738,10 @@ export class MusicPlayer extends EventTarget {
   }
 
   load(song, versionIndexOrName = 0, { keepMediaChannel = false } = {}) {
+    if (keepMediaChannel && this._bgAudioActive) {
+      // 在暫停背景音訊與清除 src 前先由伴隨通道接手，確保零空窗
+      this.synth.acquireMediaChannel?.();
+    }
     this.stop({ keepMediaChannel });
 
     let version = null;
@@ -2789,6 +2806,7 @@ export class MusicPlayer extends EventTarget {
       const playKey = this._currentRenderKey();
       const playToken = this._bgRenderToken;
       this.synth.unlockAudio?.();
+      this.synth.acquireMediaChannel?.();
       try {
         const renderedUrl = await this._ensureBackgroundAudioRendered();
         // 若渲染途中已切歌或關閉背景模式，直接放棄本次過期播放請求
@@ -2797,13 +2815,13 @@ export class MusicPlayer extends EventTarget {
         if (this._backgroundRenderMode && this._bgRenderUrl) {
           this._clearTimer();
           this.synth.stopAll();
-          this.synth.releaseMediaChannel?.({ resetSession: false });
           await this._startBgAudioAt(this._songOffsetMs);
+          this.synth.releaseMediaChannel?.({ resetSession: false });
           return;
         }
       } catch {
         if (this._currentRenderKey() !== playKey) return;
-        // 離線渲染失敗時自動退回標準 Web Audio 播放
+        // 離線渲染失敗時自動退回標準 Web Audio 播放（維持已取得的媒體通道）
       }
     }
 
