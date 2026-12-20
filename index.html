@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Java Music API · MIDI 鋼琴播放演示</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+  <meta name="theme-color" content="#0a0b0f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Music 鋼琴" />
+  <script>
+    (() => {
+      const metaColors = {
+        obsidian: "#0a0b0f",
+        ivory: "#f3ede2",
+        nordic: "#071019",
+        sakura: "#120d11",
+        emerald: "#07100c",
+      };
+      try {
+        const saved = localStorage.getItem("java_music_demo:theme");
+        const theme = saved && metaColors[saved] ? saved : "obsidian";
+        document.documentElement.dataset.theme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", metaColors[theme]);
+      } catch {
+        // 無痕模式或禁用 localStorage 時維持預設 obsidian 主題
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="top card">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="4" width="19" height="16" rx="3" stroke="var(--gold)" stroke-width="1.5"/>
+            <line x1="7.25" y1="4.5" x2="7.25" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="12" y1="4.5" x2="12" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <line x1="16.75" y1="4.5" x2="16.75" y2="19.5" stroke="var(--brand-key-line)" stroke-width="1"/>
+            <rect x="5.7" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="10.45" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+            <rect x="15.2" y="4.5" width="3.1" height="9.2" rx="1" fill="var(--gold)"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Java Music · 原聲平台鋼琴</h1>
+          <div id="status" class="sub">正在連線讀取曲庫目錄...</div>
+        </div>
+      </div>
+      <div class="links">
+        <span id="offlineBadge" class="badge warn" hidden>📴 離線模式</span>
+        <button id="btnCache" class="pill-btn" type="button">💾 離線快取</button>
+        <button id="btnInstall" class="install-btn" type="button">📲 安裝到手機</button>
+        <span id="installedBadge" class="badge active" hidden>📱 已安裝模式</span>
+        <details id="themeMenu" class="theme-menu popover-menu">
+          <summary aria-label="切換介面風格">
+            <span class="theme-dot-pair" aria-hidden="true">
+              <span class="theme-dot" id="themeDotPrimary" style="background:#0a0b0f;"></span>
+              <span class="theme-dot" id="themeDotAccent" style="background:#e0b973;"></span>
+            </span>
+            <span id="themeCurrentLabel">黑曜石</span>
+            <span aria-hidden="true">▾</span>
+          </summary>
+          <div class="popover-panel theme-popover" role="menu" aria-label="介面風格選擇">
+            <button type="button" class="theme-option active" data-theme-choice="obsidian" role="menuitemradio" aria-checked="true">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #0a0b0f 48%, #e0b973 52%);"></span>
+              <span class="theme-meta">
+                <strong>黑曜石</strong>
+                <small>深邃音樂廳 · 香檳金</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="ivory" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #f3ede2 48%, #a96a1c 52%);"></span>
+              <span class="theme-meta">
+                <strong>象牙琴房</strong>
+                <small>明亮日間 · 暖棕象牙</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="nordic" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #071019 48%, #5cc8ff 52%);"></span>
+              <span class="theme-meta">
+                <strong>北歐冰藍</strong>
+                <small>峽灣夜色 · 極光冰藍</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="sakura" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #1b141a 48%, #f09ab4 52%);"></span>
+              <span class="theme-meta">
+                <strong>暮櫻和室</strong>
+                <small>暮色墨紫 · 櫻粉暖燈</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-choice="emerald" role="menuitemradio" aria-checked="false">
+              <span class="theme-swatch" style="background: linear-gradient(135deg, #07100c 48%, #3ad49b 52%);"></span>
+              <span class="theme-meta">
+                <strong>翡翠爵士</strong>
+                <small>絲絨森綠 · 復古黃銅</small>
+              </span>
+              <span class="theme-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+        </details>
+        <details class="api-menu popover-menu">
+          <summary>API 端點 ▾</summary>
+          <div class="popover-panel api-popover">
+            <a href="./api/v1/manifest.json" target="_blank">manifest.json</a>
+            <a href="./api/v1/index.json" target="_blank">index.json</a>
+            <a href="./api/v1/categories.json" target="_blank">categories.json</a>
+            <a href="./api/v1/artists.json" target="_blank">artists.json</a>
+            <a href="https://github.com/chensc1129/java-music-api/blob/main/api.md" target="_blank">API 使用文件 ↗</a>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <aside class="card sidebar" aria-label="曲庫選擇">
+      <div class="browse-tabs" role="tablist" aria-label="選歌模式">
+        <button id="tabModeCategory" class="browse-tab active" type="button" role="tab" aria-selected="true">📂 分類選歌</button>
+        <button id="tabModeArtist" class="browse-tab" type="button" role="tab" aria-selected="false">🎤 歌手模式</button>
+        <button id="tabModePlaylist" class="browse-tab" type="button" role="tab" aria-selected="false">🎶 歌單</button>
+      </div>
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M13.8 13.8L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <input id="search" type="search" placeholder="搜尋歌名、歌手、分類或編曲者..." />
+      </div>
+      <select id="category" aria-label="選擇曲目分類">
+        <option value="">全部分類</option>
+      </select>
+      <div id="artistBar" class="artist-bar" hidden>
+        <div class="artist-bar-left">
+          <button id="btnArtistBack" class="artist-back-btn" type="button">← 歌手</button>
+          <span id="artistActiveName" class="artist-active-name"></span>
+        </div>
+        <button id="btnArtistPlay" class="primary artist-play-btn" type="button">▶ 播放</button>
+      </div>
+      <div id="songCount" class="song-meta">載入中...</div>
+      <div id="playlistBar" class="playlist-bar" hidden></div>
+      <div id="playlistList" class="playlist-list" hidden></div>
+      <div id="artistGrid" class="artist-grid" hidden></div>
+      <div id="songList" class="song-list"></div>
+    </aside>
+
+    <main class="card stage">
+      <div class="now-playing">
+        <div class="now-info">
+          <div id="nowTitle" class="now-title">請從左側選擇一首曲目</div>
+          <div id="nowSub" class="now-sub">Yamaha C5 原聲平台鋼琴取樣 · 毛氈動態濾波 · 音樂廳空間殘響</div>
+        </div>
+        <div class="now-tools">
+          <span id="channelBadge" class="badge">🔊 媒體通道：待命</span>
+          <span id="sampleBadge" class="badge">🎹 原聲取樣載入中...</span>
+          <select id="versionSelect" aria-label="選擇編曲版本" disabled></select>
+          <button id="btnAddToPlaylist" class="pl-add-btn" type="button" disabled title="將目前曲目加入歌單">＋ 加入歌單</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="roll"></canvas>
+        <div class="hint">點擊鍵盤即時試聽</div>
+      </div>
+
+      <div class="transport">
+        <div class="progress-row">
+          <span id="timeCurrent">0:00</span>
+          <input id="seek" type="range" min="0" max="1000" value="0" disabled />
+          <span id="timeTotal">0:00</span>
+        </div>
+
+        <div class="controls-deck">
+          <div class="controls-main">
+            <button id="btnPrev" disabled title="上一首">⏮ 上一首</button>
+            <button id="btnPlay" class="primary" disabled>▶ 播放</button>
+            <button id="btnPause" disabled>⏸ 暫停</button>
+            <button id="btnStop" disabled>⏹ 停止</button>
+            <button id="btnNext" disabled title="下一首">⏭ 下一首</button>
+          </div>
+          <div class="controls-modes">
+            <button id="btnAutoMode" class="toggle active" type="button" title="切換播完後的自動播放行為">🔁 自動連播</button>
+            <button id="btnShuffle" class="toggle" type="button" title="開啟或關閉隨機播放">🔀 隨機播放：關</button>
+            <button id="btnBgMode" class="toggle" type="button" title="離線渲染為原生音訊檔播放，關螢幕零卡頓">🎧 背景播放：關</button>
+            <button id="btnRandomNow" disabled type="button" title="立即隨機挑選一首播放">🎲 隨機一首</button>
+            <button id="btnToggleMixer" class="toggle mixer-toggle-btn" type="button" aria-expanded="false">🎛️ 音色調校</button>
+          </div>
+        </div>
+
+        <div id="mixerPanel" class="mixer-panel mobile-collapsed">
+          <div class="sliders">
+            <label class="slider-box">
+              <span class="slider-head"><span>播放速度</span><strong id="tempoVal">1.00x</strong></span>
+              <input id="tempo" type="range" min="0.5" max="1.5" step="0.05" value="1" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>移調 (半音)</span><strong id="transposeVal">0</strong></span>
+              <input id="transpose" type="range" min="-12" max="12" step="1" value="0" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音色 (溫潤↔明亮)</span><strong id="toneVal">48%</strong></span>
+              <input id="tone" type="range" min="0" max="1" step="0.02" value="0.48" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>延音踏板</span><strong id="sustainVal">45%</strong></span>
+              <input id="sustain" type="range" min="0" max="1" step="0.05" value="0.45" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音量</span><strong id="volumeVal">85%</strong></span>
+              <input id="volume" type="range" min="0" max="1.2" step="0.05" value="0.85" />
+            </label>
+            <label class="slider-box">
+              <span class="slider-head"><span>音樂廳殘響</span><strong id="reverbVal">22%</strong></span>
+              <input id="reverb" type="range" min="0" max="0.6" step="0.02" value="0.22" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="playlistDialog">
+    <h2>🎶 加入歌單</h2>
+    <p id="plDialogSongLabel" class="sub" style="margin-top:0;"></p>
+    <div id="plPickerList" class="pl-picker-list"></div>
+    <div style="display:flex;gap:0.45rem;margin-top:0.5rem;">
+      <input id="plNewNameInput" class="pl-input" type="text" placeholder="新歌單名稱..." maxlength="40" />
+      <button id="btnPlCreateAndAdd" type="button" class="primary" style="white-space:nowrap;">建立並加入</button>
+    </div>
+    <div id="plPickerMsg" class="pl-msg"></div>
+    <div class="actions">
+      <button id="btnClosePlDialog" type="button">完成</button>
+    </div>
+  </dialog>
+
+  <dialog id="sharePlaylistDialog">
+    <h2 id="sharePlTitle">📤 分享／匯入歌單編碼</h2>
+    <p id="sharePlDesc" class="sub" style="margin-top:0;">複製以下編碼分享給朋友，或貼上別人的 <code>JMPL1:...</code> 編碼／連結直接匯入。</p>
+    <textarea id="sharePlCode" class="pl-textarea" placeholder="貼上 JMPL1:... 分享編碼或分享連結"></textarea>
+    <div id="sharePlMsg" class="pl-msg"></div>
+    <div class="actions">
+      <button id="btnCopyPlCode" type="button">複製編碼</button>
+      <button id="btnCopyPlLink" type="button">複製分享連結</button>
+      <button id="btnImportPlCode" type="button" class="primary">確認匯入</button>
+      <button id="btnCloseSharePl" type="button">關閉</button>
+    </div>
+  </dialog>
+
+  <dialog id="installDialog">
+    <h2>📲 安裝「Music 鋼琴」到手機桌面</h2>
+    <p class="sub" style="margin-top:0;">安裝後可從手機桌面全螢幕獨立開啟，支援離線快取與鎖屏媒體控制。</p>
+    <div>
+      <strong>iPhone / iPad（Safari）</strong>
+      <ol>
+        <li>點擊下方或網址列旁的「<strong>分享</strong>」按鈕（方框加向上箭頭）</li>
+        <li>往下滑點選「<strong>加入主畫面</strong>」</li>
+        <li>點擊右上角「<strong>新增</strong>」即可完成安裝</li>
+      </ol>
+      <strong>Android（Chrome / Edge）</strong>
+      <ol>
+        <li>點擊瀏覽器右上角「<strong>⋮ 選單</strong>」</li>
+        <li>點選「<strong>安裝應用程式</strong>」或「<strong>加到主畫面</strong>」</li>
+      </ol>
+    </div>
+    <div class="actions">
+      <button id="btnCloseInstall" type="button" class="primary">知道了</button>
+    </div>
+  </dialog>
+
+  <dialog id="cacheDialog">
+    <h2>💾 手機離線快取管理</h2>
+    <p class="sub" style="margin-top:0;">下載完整壓縮曲庫與 Yamaha C5 鋼琴取樣（合計約 4.5 MB），沒網路時也能播放全部曲目。</p>
+    <div class="cache-grid">
+      <div class="cache-stat">
+        <span>完整曲庫包</span>
+        <strong id="cacheLibStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>單曲快取數</span>
+        <strong id="cacheSongsStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>原聲鋼琴取樣</span>
+        <strong id="cacheSamplesStatus">檢查中...</strong>
+      </div>
+      <div class="cache-stat">
+        <span>已用本機空間</span>
+        <strong id="cacheStorageStatus">檢查中...</strong>
+      </div>
+    </div>
+    <div class="cache-progress" aria-hidden="true">
+      <div id="cacheProgressFill" class="cache-progress-fill"></div>
+    </div>
+    <div id="cacheProgressText" class="song-meta">點擊下方按鈕即可預先下載全部曲目與鋼琴音色</div>
+    <div class="cache-actions">
+      <button id="btnCacheAll" type="button" class="primary">⬇️ 一鍵下載全部離線快取</button>
+      <button id="btnCheckUpdate" type="button">🔄 檢查曲庫更新</button>
+      <button id="btnClearCache" type="button" class="danger">🗑️ 清除曲庫與音色快取</button>
+    </div>
+    <div class="actions">
+      <button id="btnCloseCache" type="button">關閉</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
