@@ -183,26 +183,171 @@ function createNearSilentWavBlobUrl(durationSec = 12, sampleRate = 44100) {
   return URL.createObjectURL(blob);
 }
 
-/**
- * 將 OfflineAudioContext 產出的 AudioBuffer 編碼為 16-bit PCM WAV Blob
- * 預設用於背景播放模式，交由手機系統原生 <audio> 硬體管線播放，關螢幕零卡頓。
- */
-export function audioBufferToWavBlob(audioBuffer) {
-  const numChannels = Math.min(2, audioBuffer.numberOfChannels || 1);
-  const sampleRate = audioBuffer.sampleRate || 22050;
-  const numFrames = audioBuffer.length;
+const IS_LITTLE_ENDIAN = (() => {
+  const u32 = new Uint32Array([0x01020304]);
+  return new Uint8Array(u32.buffer)[0] === 0x04;
+})();
+
+const WAVETABLE_SIZE = 2048;
+let _cachedPianoWavetables = null;
+
+function buildPianoWavetable(harmonicWeights) {
+  const table = new Float32Array(WAVETABLE_SIZE);
+  let maxAbs = 0;
+  for (let i = 0; i < WAVETABLE_SIZE; i += 1) {
+    const theta = (2 * Math.PI * i) / WAVETABLE_SIZE;
+    let sum = 0;
+    for (let h = 0; h < harmonicWeights.length; h += 1) {
+      sum += harmonicWeights[h] * Math.sin(theta * (h + 1));
+    }
+    table[i] = sum;
+    const a = Math.abs(sum);
+    if (a > maxAbs) maxAbs = a;
+  }
+  if (maxAbs > 0) {
+    const inv = 1 / maxAbs;
+    for (let i = 0; i < WAVETABLE_SIZE; i += 1) {
+      table[i] *= inv;
+    }
+  }
+  return table;
+}
+
+function getPianoWavetables() {
+  if (!_cachedPianoWavetables) {
+    _cachedPianoWavetables = {
+      bass: buildPianoWavetable([1.0, 0.68, 0.44, 0.26, 0.16, 0.09, 0.05, 0.025]),
+      mid: buildPianoWavetable([1.0, 0.42, 0.18, 0.07, 0.025]),
+      highMid: buildPianoWavetable([1.0, 0.22, 0.05]),
+      treble: buildPianoWavetable([1.0, 0.09]),
+    };
+  }
+  return _cachedPianoWavetables;
+}
+
+function createBiquadCoeffs(type, freq, sampleRate, Q = 1.0, gainDb = 0) {
+  if (freq <= 0 || freq >= sampleRate * 0.45) {
+    return { b0: 1, b1: 0, b2: 0, a1: 0, a2: 0 };
+  }
+  const w0 = (2 * Math.PI * freq) / sampleRate;
+  const cosw0 = Math.cos(w0);
+  const sinw0 = Math.sin(w0);
+  const A = Math.pow(10, gainDb / 40);
+
+  let b0 = 1;
+  let b1 = 0;
+  let b2 = 0;
+  let a0 = 1;
+  let a1 = 0;
+  let a2 = 0;
+
+  if (type === "lowshelf") {
+    const alpha = sinw0 * Math.SQRT1_2;
+    const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
+    b0 = A * (A + 1 - (A - 1) * cosw0 + twoSqrtAAlpha);
+    b1 = 2 * A * (A - 1 - (A + 1) * cosw0);
+    b2 = A * (A + 1 - (A - 1) * cosw0 - twoSqrtAAlpha);
+    a0 = A + 1 + (A - 1) * cosw0 + twoSqrtAAlpha;
+    a1 = -2 * (A - 1 + (A + 1) * cosw0);
+    a2 = A + 1 + (A - 1) * cosw0 - twoSqrtAAlpha;
+  } else if (type === "highshelf") {
+    const alpha = sinw0 * Math.SQRT1_2;
+    const twoSqrtAAlpha = 2 * Math.sqrt(A) * alpha;
+    b0 = A * (A + 1 + (A - 1) * cosw0 + twoSqrtAAlpha);
+    b1 = -2 * A * (A - 1 + (A + 1) * cosw0);
+    b2 = A * (A + 1 + (A - 1) * cosw0 - twoSqrtAAlpha);
+    a0 = A + 1 - (A - 1) * cosw0 + twoSqrtAAlpha;
+    a1 = 2 * (A - 1 - (A + 1) * cosw0);
+    a2 = A + 1 - (A - 1) * cosw0 - twoSqrtAAlpha;
+  } else {
+    // peaking
+    const alpha = sinw0 / (2 * Q);
+    b0 = 1 + alpha * A;
+    b1 = -2 * cosw0;
+    b2 = 1 - alpha * A;
+    a0 = 1 + alpha / A;
+    a1 = -2 * cosw0;
+    a2 = 1 - alpha / A;
+  }
+
+  const invA0 = 1 / a0;
+  return {
+    b0: b0 * invA0,
+    b1: b1 * invA0,
+    b2: b2 * invA0,
+    a1: a1 * invA0,
+    a2: a2 * invA0,
+  };
+}
+
+function downsampleBufferToMono(audioBuffer, targetRate) {
+  const srcRate = audioBuffer.sampleRate || targetRate;
+  const numCh = audioBuffer.numberOfChannels || 1;
+  const srcLen = audioBuffer.length;
+  const ch0 = audioBuffer.getChannelData(0);
+  const ch1 = numCh > 1 ? audioBuffer.getChannelData(1) : null;
+
+  const ratio = srcRate / targetRate;
+  const outLen = Math.max(1, Math.floor(srcLen / ratio));
+  const out = new Float32Array(outLen);
+
+  if (Math.abs(ratio - 1) < 1e-4) {
+    if (ch1) {
+      for (let i = 0; i < outLen; i += 1) {
+        out[i] = 0.5 * (ch0[i] + ch1[i]);
+      }
+    } else {
+      out.set(ch0.subarray(0, outLen));
+    }
+  } else if (ratio > 1.05) {
+    // 下採樣時使用區間平均防混疊，比單點線性內插乾淨且快速
+    for (let i = 0; i < outLen; i += 1) {
+      const s0 = Math.floor(i * ratio);
+      let s1 = Math.floor((i + 1) * ratio);
+      if (s1 <= s0) s1 = s0 + 1;
+      if (s1 > srcLen) s1 = srcLen;
+      let sum = 0;
+      if (ch1) {
+        for (let j = s0; j < s1; j += 1) {
+          sum += ch0[j] + ch1[j];
+        }
+        out[i] = sum / (2 * (s1 - s0));
+      } else {
+        for (let j = s0; j < s1; j += 1) {
+          sum += ch0[j];
+        }
+        out[i] = sum / (s1 - s0);
+      }
+    }
+  } else {
+    for (let i = 0; i < outLen; i += 1) {
+      const pos = i * ratio;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const idx2 = idx + 1 < srcLen ? idx + 1 : idx;
+      const a = ch1 ? 0.5 * (ch0[idx] + ch1[idx]) : ch0[idx];
+      const b = ch1 ? 0.5 * (ch0[idx2] + ch1[idx2]) : ch0[idx2];
+      out[i] = a + (b - a) * frac;
+    }
+  }
+
+  // 修剪尾端近靜音區域，減少混音無效運算
+  let trimmedLen = outLen;
+  while (trimmedLen > 1 && Math.abs(out[trimmedLen - 1]) < 0.00012) {
+    trimmedLen -= 1;
+  }
+  return trimmedLen < outLen ? out.subarray(0, trimmedLen) : out;
+}
+
+function writeWavHeader(view, numChannels, sampleRate, numFrames) {
   const bytesPerSample = 2;
   const blockAlign = numChannels * bytesPerSample;
   const dataSize = numFrames * blockAlign;
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
-
   const writeAscii = (offset, str) => {
     for (let i = 0; i < str.length; i += 1) {
       view.setUint8(offset + i, str.charCodeAt(i));
     }
   };
-
   writeAscii(0, "RIFF");
   view.setUint32(4, 36 + dataSize, true);
   writeAscii(8, "WAVE");
@@ -216,18 +361,378 @@ export function audioBufferToWavBlob(audioBuffer) {
   view.setUint16(34, 16, true);
   writeAscii(36, "data");
   view.setUint32(40, dataSize, true);
+}
+
+function yieldToEventLoop() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function nowHighResMs() {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+function mixSampleNoteInto(
+  mix, sf, count, src, srcLen, rate, noteGain,
+  atkLen, holdEnd, relEnd, relCoeff, restrikeCoeff, useLp, lpAlpha
+) {
+  const atkStep = noteGain / atkLen;
+  let lpState = 0;
+  let env = 0;
+  let k = 0;
+
+  if (rate === 1.0) {
+    if (useLp) {
+      for (; k < atkLen; k += 1) {
+        env += atkStep;
+        lpState += lpAlpha * (src[k] - lpState);
+        mix[sf + k] += lpState * env;
+      }
+      for (; k < holdEnd; k += 1) {
+        lpState += lpAlpha * (src[k] - lpState);
+        mix[sf + k] += lpState * env;
+      }
+      for (; k < relEnd; k += 1) {
+        env *= relCoeff;
+        if (env < 0.0002) { k = count; break; }
+        lpState += lpAlpha * (src[k] - lpState);
+        mix[sf + k] += lpState * env;
+      }
+      for (; k < count; k += 1) {
+        env *= restrikeCoeff;
+        if (env < 0.0002) break;
+        lpState += lpAlpha * (src[k] - lpState);
+        mix[sf + k] += lpState * env;
+      }
+    } else {
+      for (; k < atkLen; k += 1) {
+        env += atkStep;
+        mix[sf + k] += src[k] * env;
+      }
+      for (; k < holdEnd; k += 1) {
+        mix[sf + k] += src[k] * env;
+      }
+      for (; k < relEnd; k += 1) {
+        env *= relCoeff;
+        if (env < 0.0002) { k = count; break; }
+        mix[sf + k] += src[k] * env;
+      }
+      for (; k < count; k += 1) {
+        env *= restrikeCoeff;
+        if (env < 0.0002) break;
+        mix[sf + k] += src[k] * env;
+      }
+    }
+    return;
+  }
+
+  let pos = 0;
+  const srcLimit = srcLen - 1;
+  if (useLp) {
+    for (; k < atkLen; k += 1) {
+      env += atkStep;
+      const idx = pos | 0;
+      if (idx >= srcLimit) { k = count; break; }
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      lpState += lpAlpha * (s - lpState);
+      mix[sf + k] += lpState * env;
+    }
+    for (; k < holdEnd; k += 1) {
+      const idx = pos | 0;
+      if (idx >= srcLimit) { k = count; break; }
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      lpState += lpAlpha * (s - lpState);
+      mix[sf + k] += lpState * env;
+    }
+    for (; k < relEnd; k += 1) {
+      env *= relCoeff;
+      if (env < 0.0002) { k = count; break; }
+      const idx = pos | 0;
+      if (idx >= srcLimit) { k = count; break; }
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      lpState += lpAlpha * (s - lpState);
+      mix[sf + k] += lpState * env;
+    }
+    for (; k < count; k += 1) {
+      env *= restrikeCoeff;
+      if (env < 0.0002) break;
+      const idx = pos | 0;
+      if (idx >= srcLimit) break;
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      lpState += lpAlpha * (s - lpState);
+      mix[sf + k] += lpState * env;
+    }
+  } else {
+    for (; k < atkLen; k += 1) {
+      env += atkStep;
+      const idx = pos | 0;
+      if (idx >= srcLimit) { k = count; break; }
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      mix[sf + k] += s * env;
+    }
+    for (; k < holdEnd; k += 1) {
+      const idx = pos | 0;
+      if (idx >= srcLimit) { k = count; break; }
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      mix[sf + k] += s * env;
+    }
+    for (; k < relEnd; k += 1) {
+      env *= relCoeff;
+      if (env < 0.0002) { k = count; break; }
+      const idx = pos | 0;
+      if (idx >= srcLimit) { k = count; break; }
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      mix[sf + k] += s * env;
+    }
+    for (; k < count; k += 1) {
+      env *= restrikeCoeff;
+      if (env < 0.0002) break;
+      const idx = pos | 0;
+      if (idx >= srcLimit) break;
+      const s = src[idx] + (src[idx + 1] - src[idx]) * (pos - idx);
+      pos += rate;
+      mix[sf + k] += s * env;
+    }
+  }
+}
+
+function mixSynthNoteInto(
+  mix, sf, count, table, phaseInc, peakGain,
+  atkLen, holdEnd, relEnd, decayCoeff, synthRelCoeff, restrikeCoeff
+) {
+  const mask = WAVETABLE_SIZE - 1;
+  const atkStep = peakGain / atkLen;
+  let phase = 0;
+  let env = 0;
+  let k = 0;
+
+  for (; k < atkLen; k += 1) {
+    env += atkStep;
+    const idx = phase | 0;
+    const s = table[idx] + (table[(idx + 1) & mask] - table[idx]) * (phase - idx);
+    phase += phaseInc;
+    if (phase >= WAVETABLE_SIZE) phase -= WAVETABLE_SIZE;
+    mix[sf + k] += s * env;
+  }
+  for (; k < holdEnd; k += 1) {
+    env *= decayCoeff;
+    if (env < 0.0002) { k = count; break; }
+    const idx = phase | 0;
+    const s = table[idx] + (table[(idx + 1) & mask] - table[idx]) * (phase - idx);
+    phase += phaseInc;
+    if (phase >= WAVETABLE_SIZE) phase -= WAVETABLE_SIZE;
+    mix[sf + k] += s * env;
+  }
+  for (; k < relEnd; k += 1) {
+    env *= synthRelCoeff;
+    if (env < 0.0002) { k = count; break; }
+    const idx = phase | 0;
+    const s = table[idx] + (table[(idx + 1) & mask] - table[idx]) * (phase - idx);
+    phase += phaseInc;
+    if (phase >= WAVETABLE_SIZE) phase -= WAVETABLE_SIZE;
+    mix[sf + k] += s * env;
+  }
+  for (; k < count; k += 1) {
+    env *= restrikeCoeff;
+    if (env < 0.0002) break;
+    const idx = phase | 0;
+    const s = table[idx] + (table[(idx + 1) & mask] - table[idx]) * (phase - idx);
+    phase += phaseInc;
+    if (phase >= WAVETABLE_SIZE) phase -= WAVETABLE_SIZE;
+    mix[sf + k] += s * env;
+  }
+}
+
+function processMasterFxChunk(mix, base, end, eqW, eqP, eqH, st, reverb, masterVol, wavPcm16, wavView) {
+  const wb0 = eqW.b0, wb1 = eqW.b1, wb2 = eqW.b2, wa1 = eqW.a1, wa2 = eqW.a2;
+  const pb0 = eqP.b0, pb1 = eqP.b1, pb2 = eqP.b2, pa1 = eqP.a1, pa2 = eqP.a2;
+  const hb0 = eqH.b0, hb1 = eqH.b1, hb2 = eqH.b2, ha1 = eqH.a1, ha2 = eqH.a2;
+  let wz1 = st.wz1, wz2 = st.wz2;
+  let pz1 = st.pz1, pz2 = st.pz2;
+  let hz1 = st.hz1, hz2 = st.hz2;
+  let compEnv = st.compEnv;
+  let compGain = st.compGain;
+  const compAtk = st.compAtk;
+  const compRel = st.compRel;
+  const compThresh = st.compThresh;
+  const compSlope = st.compSlope;
+
+  if (reverb) {
+    const dryGain = reverb.dryGain;
+    const wetGain = reverb.wetGain;
+    const cBuf0 = reverb.cBuf0, cBuf1 = reverb.cBuf1, cBuf2 = reverb.cBuf2, cBuf3 = reverb.cBuf3;
+    const cLen0 = cBuf0.length, cLen1 = cBuf1.length, cLen2 = cBuf2.length, cLen3 = cBuf3.length;
+    const aBuf0 = reverb.aBuf0, aBuf1 = reverb.aBuf1;
+    const aLen0 = aBuf0.length, aLen1 = aBuf1.length;
+    let cIdx0 = reverb.cIdx0, cIdx1 = reverb.cIdx1, cIdx2 = reverb.cIdx2, cIdx3 = reverb.cIdx3;
+    let aIdx0 = reverb.aIdx0, aIdx1 = reverb.aIdx1;
+    let cLp0 = reverb.cLp0, cLp1 = reverb.cLp1, cLp2 = reverb.cLp2, cLp3 = reverb.cLp3;
+
+    for (let i = base; i < end; i += 1) {
+      const x0 = mix[i] + 1e-18;
+      let y = wb0 * x0 + wz1;
+      wz1 = wb1 * x0 - wa1 * y + wz2;
+      wz2 = wb2 * x0 - wa2 * y;
+
+      const x1 = y;
+      y = pb0 * x1 + pz1;
+      pz1 = pb1 * x1 - pa1 * y + pz2;
+      pz2 = pb2 * x1 - pa2 * y;
+
+      const x2 = y;
+      y = hb0 * x2 + hz1;
+      hz1 = hb1 * x2 - ha1 * y + hz2;
+      hz2 = hb2 * x2 - ha2 * y;
+
+      const revIn = y * 0.22;
+      const o0 = cBuf0[cIdx0];
+      cLp0 = o0 * 0.58 + cLp0 * 0.42;
+      cBuf0[cIdx0] = revIn + cLp0 * 0.76;
+      if (++cIdx0 === cLen0) cIdx0 = 0;
+
+      const o1 = cBuf1[cIdx1];
+      cLp1 = o1 * 0.58 + cLp1 * 0.42;
+      cBuf1[cIdx1] = revIn + cLp1 * 0.76;
+      if (++cIdx1 === cLen1) cIdx1 = 0;
+
+      const o2 = cBuf2[cIdx2];
+      cLp2 = o2 * 0.58 + cLp2 * 0.42;
+      cBuf2[cIdx2] = revIn + cLp2 * 0.76;
+      if (++cIdx2 === cLen2) cIdx2 = 0;
+
+      const o3 = cBuf3[cIdx3];
+      cLp3 = o3 * 0.58 + cLp3 * 0.42;
+      cBuf3[cIdx3] = revIn + cLp3 * 0.76;
+      if (++cIdx3 === cLen3) cIdx3 = 0;
+
+      let rev = o0 + o1 + o2 + o3;
+      const b0 = aBuf0[aIdx0];
+      const v0 = rev - 0.5 * b0;
+      aBuf0[aIdx0] = v0;
+      rev = b0 + 0.5 * v0;
+      if (++aIdx0 === aLen0) aIdx0 = 0;
+
+      const b1 = aBuf1[aIdx1];
+      const v1 = rev - 0.5 * b1;
+      aBuf1[aIdx1] = v1;
+      rev = b1 + 0.5 * v1;
+      if (++aIdx1 === aLen1) aIdx1 = 0;
+
+      y = y * dryGain + rev * wetGain;
+
+      const absY = y < 0 ? -y : y;
+      compEnv = absY > compEnv
+        ? absY + compAtk * (compEnv - absY)
+        : absY + compRel * (compEnv - absY);
+      if ((i & 31) === 0) {
+        compGain = compEnv > compThresh ? Math.pow(compThresh / compEnv, compSlope) : 1.0;
+      }
+      let out = y * compGain * masterVol;
+      if (out > 0.92) out = 0.92 + (out - 0.92) / (1 + (out - 0.92) * 4);
+      else if (out < -0.92) out = -0.92 + (out + 0.92) / (1 - (out + 0.92) * 4);
+      if (out > 1) out = 1;
+      else if (out < -1) out = -1;
+
+      if (wavPcm16) {
+        wavPcm16[i] = out < 0 ? out * 0x8000 : out * 0x7fff;
+      } else if (wavView) {
+        wavView.setInt16(44 + i * 2, out < 0 ? out * 0x8000 : out * 0x7fff, true);
+      } else {
+        mix[i] = out;
+      }
+    }
+
+    reverb.cIdx0 = cIdx0; reverb.cIdx1 = cIdx1; reverb.cIdx2 = cIdx2; reverb.cIdx3 = cIdx3;
+    reverb.aIdx0 = aIdx0; reverb.aIdx1 = aIdx1;
+    reverb.cLp0 = cLp0; reverb.cLp1 = cLp1; reverb.cLp2 = cLp2; reverb.cLp3 = cLp3;
+  } else {
+    for (let i = base; i < end; i += 1) {
+      const x0 = mix[i] + 1e-18;
+      let y = wb0 * x0 + wz1;
+      wz1 = wb1 * x0 - wa1 * y + wz2;
+      wz2 = wb2 * x0 - wa2 * y;
+
+      const x1 = y;
+      y = pb0 * x1 + pz1;
+      pz1 = pb1 * x1 - pa1 * y + pz2;
+      pz2 = pb2 * x1 - pa2 * y;
+
+      const x2 = y;
+      y = hb0 * x2 + hz1;
+      hz1 = hb1 * x2 - ha1 * y + hz2;
+      hz2 = hb2 * x2 - ha2 * y;
+
+      const absY = y < 0 ? -y : y;
+      compEnv = absY > compEnv
+        ? absY + compAtk * (compEnv - absY)
+        : absY + compRel * (compEnv - absY);
+      if ((i & 31) === 0) {
+        compGain = compEnv > compThresh ? Math.pow(compThresh / compEnv, compSlope) : 1.0;
+      }
+      let out = y * compGain * masterVol;
+      if (out > 0.92) out = 0.92 + (out - 0.92) / (1 + (out - 0.92) * 4);
+      else if (out < -0.92) out = -0.92 + (out + 0.92) / (1 - (out + 0.92) * 4);
+      if (out > 1) out = 1;
+      else if (out < -1) out = -1;
+
+      if (wavPcm16) {
+        wavPcm16[i] = out < 0 ? out * 0x8000 : out * 0x7fff;
+      } else if (wavView) {
+        wavView.setInt16(44 + i * 2, out < 0 ? out * 0x8000 : out * 0x7fff, true);
+      } else {
+        mix[i] = out;
+      }
+    }
+  }
+
+  st.wz1 = wz1; st.wz2 = wz2;
+  st.pz1 = pz1; st.pz2 = pz2;
+  st.hz1 = hz1; st.hz2 = hz2;
+  st.compEnv = compEnv;
+  st.compGain = compGain;
+}
+
+/**
+ * 將 OfflineAudioContext 產出的 AudioBuffer 編碼為 16-bit PCM WAV Blob
+ * 預設用於背景播放模式，交由手機系統原生 <audio> 硬體管線播放，關螢幕零卡頓。
+ */
+export function audioBufferToWavBlob(audioBuffer) {
+  const numChannels = Math.min(2, audioBuffer.numberOfChannels || 1);
+  const sampleRate = audioBuffer.sampleRate || 22050;
+  const numFrames = audioBuffer.length;
+  const dataSize = numFrames * numChannels * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  writeWavHeader(view, numChannels, sampleRate, numFrames);
 
   const channels = [];
   for (let ch = 0; ch < numChannels; ch += 1) {
     channels.push(audioBuffer.getChannelData(ch));
   }
 
-  let offset = 44;
-  for (let i = 0; i < numFrames; i += 1) {
-    for (let ch = 0; ch < numChannels; ch += 1) {
-      const s = clamp(channels[ch][i] ?? 0, -1, 1);
-      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-      offset += 2;
+  if (IS_LITTLE_ENDIAN && numChannels === 1) {
+    const pcm16 = new Int16Array(buffer, 44, numFrames);
+    const ch0 = channels[0];
+    for (let i = 0; i < numFrames; i += 1) {
+      const s = clamp(ch0[i] ?? 0, -1, 1);
+      pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+  } else {
+    let offset = 44;
+    for (let i = 0; i < numFrames; i += 1) {
+      for (let ch = 0; ch < numChannels; ch += 1) {
+        const s = clamp(channels[ch][i] ?? 0, -1, 1);
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
+      }
     }
   }
 
@@ -272,6 +777,7 @@ export class PianoSynthesizer extends EventTarget {
     this._activeVoices = new Set();
     this._voicesByPitch = new Map();
     this._sampleBuffers = new Map(); // midi -> AudioBuffer
+    this._monoSampleCache = new Map(); // `${midi}:${sampleRate}` -> Float32Array
     this._preloadPromise = null;
     this._loadedCount = 0;
     this._initialized = false;
@@ -1269,18 +1775,348 @@ export class PianoSynthesizer extends EventTarget {
     return voice;
   }
 
+  _getMonoSample(sampleMidi, buffer, targetRate) {
+    const key = `${sampleMidi}:${targetRate}`;
+    let entry = this._monoSampleCache.get(key);
+    if (entry && entry.source === buffer) {
+      return entry.data;
+    }
+    const data = downsampleBufferToMono(buffer, targetRate);
+    this._monoSampleCache.set(key, { source: buffer, data });
+    return data;
+  }
+
   /**
-   * 使用 OfflineAudioContext 將整首曲目預渲染為單聲道 AudioBuffer（預設 22.05kHz，省記憶體且渲染快）
-   * 優先使用已載入的 Yamaha C5 取樣，未載入時自動改用溫潤合成鋼琴引擎。
+   * 極速純 JS Float32 PCM 離線混音渲染器（取代緩慢的 OfflineAudioContext 多節點圖）
+   * - 預先下採樣並快取單聲道取樣（消除重複聲道混音與重採樣成本）
+   * - 同音重複擊弦預先截斷（長曲目減少 2x–4x 無效混音樣本）
+   * - 單通道母帶 3 段原聲調音 EQ + Schroeder/Moorer 木質殘響 + 軟拐點壓縮器
+   * - 分段讓出主執行緒（避免卡住 UI）並支援即時取消與進度回報
    */
-  async renderNotesToBuffer({
+  async _renderNotesDirectPcm({
     notes,
     durationMs,
     tempo = 1.0,
     transpose = 0,
     sampleRate = 22050,
-    tailSec = 2.2,
+    tailSec = 2.0,
+    onProgress = null,
+    shouldCancel = null,
+    wavOut = false,
   } = {}) {
+    if (!Array.isArray(notes) || notes.length === 0) {
+      throw new Error("沒有可渲染的音符資料");
+    }
+
+    const safeTempo = clamp(tempo, 0.25, 2.0);
+    const invTempoSec = 0.001 / safeTempo;
+    const totalSec = Math.max(0.5, durationMs * invTempoSec + tailSec);
+    const totalFrames = Math.ceil(totalSec * sampleRate);
+    const mix = new Float32Array(totalFrames);
+
+    // 確認音符已按時間排序（僅在未排序時複製排序）
+    let sortedNotes = notes;
+    for (let i = 1; i < notes.length; i += 1) {
+      if (notes[i].startTimeMs < notes[i - 1].startTimeMs) {
+        sortedNotes = [...notes].sort((a, b) => a.startTimeMs - b.startTimeMs);
+        break;
+      }
+    }
+
+    const noteCount = sortedNotes.length;
+    const startLeadFrames = Math.round(0.02 * sampleRate);
+    const brightnessScale = 0.65 + this._tone * 0.75;
+    const attackFramesSample = Math.max(1, Math.round(0.0025 * sampleRate));
+    const attackFramesSynth = Math.max(1, Math.round(0.006 * sampleRate));
+    const restrikeTau = 0.028;
+    const restrikeCoeff = Math.exp(-1 / (sampleRate * restrikeTau));
+    const restrikeTailFrames = Math.ceil(restrikeTau * 4.5 * sampleRate);
+    const useSamples = this._engineMode === "sample" && this._sampleBuffers.size > 0;
+    const tables = useSamples && this._sampleBuffers.size === SAMPLE_MAP.length
+      ? null
+      : getPianoWavetables();
+
+    // 預處理每個音符的起點、釋放點與同音重複擊弦截斷終點
+    const startFrames = new Int32Array(noteCount);
+    const offFrames = new Int32Array(noteCount);
+    const endFrames = new Int32Array(noteCount);
+    const restrikeFrames = new Int32Array(noteCount);
+    restrikeFrames.fill(-1);
+    const midis = new Uint8Array(noteCount);
+    const lastIdxByPitch = new Int32Array(128);
+    lastIdxByPitch.fill(-1);
+
+    for (let i = 0; i < noteCount; i += 1) {
+      const n = sortedNotes[i];
+      const sf = Math.max(0, startLeadFrames + Math.floor(Math.max(0, n.startTimeMs) * invTempoSec * sampleRate));
+      const durSec = Math.max(0.06, n.durationMs * invTempoSec);
+      const midi = clamp(Math.round(n.pitch + transpose), 21, 108);
+      const noDamper = midi >= 89;
+      const minRingSec = noDamper ? 0.6 : 0.16 + this._sustain * 0.38;
+      const holdSec = clamp(Math.max(durSec, minRingSec), 0.1, 10.0);
+      const releaseTau = noDamper ? 0.3 : 0.11 + this._sustain * 0.22;
+      const of = Math.min(totalFrames, sf + Math.ceil(holdSec * sampleRate));
+      const ef = Math.min(totalFrames, of + Math.ceil(releaseTau * 4.5 * sampleRate));
+
+      startFrames[i] = sf;
+      offFrames[i] = of;
+      endFrames[i] = ef;
+      midis[i] = midi;
+
+      const prevIdx = lastIdxByPitch[midi];
+      if (prevIdx !== -1 && sf >= startFrames[prevIdx] && sf < endFrames[prevIdx]) {
+        restrikeFrames[prevIdx] = sf;
+        const cut = sf + restrikeTailFrames;
+        if (cut < endFrames[prevIdx]) {
+          endFrames[prevIdx] = cut;
+        }
+      }
+      lastIdxByPitch[midi] = i;
+    }
+
+    // 暫存查找結果，避免每個音符重複搜尋鄰近取樣
+    const sampleLookupCache = new Array(109).fill(undefined);
+    const getSampleForMidi = (midi) => {
+      if (!useSamples) return null;
+      let cached = sampleLookupCache[midi];
+      if (cached !== undefined) return cached;
+      const hit = this._findClosestSample(midi);
+      if (!hit) {
+        cached = null;
+      } else {
+        const mono = this._getMonoSample(hit.sampleMidi, hit.buffer, sampleRate);
+        const semitoneDiff = midi - hit.sampleMidi;
+        cached = {
+          mono,
+          rate: semitoneDiff !== 0 ? Math.pow(2, semitoneDiff / 12) : 1.0,
+        };
+      }
+      sampleLookupCache[midi] = cached;
+      return cached;
+    };
+
+    const twoPiOverSr = (2 * Math.PI) / sampleRate;
+    const nyquistSkipLp = sampleRate * 0.44;
+    let sliceStart = nowHighResMs();
+    let lastReportAt = sliceStart;
+    let lastReportedPct = -1;
+
+    const reportProgress = (ratio) => {
+      if (!onProgress) return;
+      const pct = Math.round(clamp(ratio, 0, 1) * 100);
+      const now = nowHighResMs();
+      if (pct !== lastReportedPct && (pct - lastReportedPct >= 4 || now - lastReportAt >= 80 || pct === 100)) {
+        lastReportedPct = pct;
+        lastReportAt = now;
+        onProgress(pct / 100);
+      }
+    };
+
+    for (let i = 0; i < noteCount; i += 1) {
+      if ((i & 63) === 0 && i > 0) {
+        if (shouldCancel?.()) return null;
+        const now = nowHighResMs();
+        if (now - sliceStart >= 36) {
+          reportProgress((i / noteCount) * 0.8);
+          await yieldToEventLoop();
+          if (shouldCancel?.()) return null;
+          sliceStart = nowHighResMs();
+        }
+      }
+
+      const sf = startFrames[i];
+      if (sf >= totalFrames) continue;
+      let ef = endFrames[i];
+      if (ef <= sf) continue;
+
+      const midi = midis[i];
+      const n = sortedNotes[i];
+      const velNorm = clamp((n.velocity ?? 80) / 127, 0.03, 1);
+      const regComp = registerGainCompensation(midi);
+      const of = offFrames[i];
+      const rf = restrikeFrames[i];
+      const noDamper = midi >= 89;
+      const releaseTau = noDamper ? 0.3 : 0.11 + this._sustain * 0.22;
+      const relCoeff = Math.exp(-1 / (sampleRate * releaseTau));
+      const sampleEntry = getSampleForMidi(midi);
+
+      if (sampleEntry) {
+        const src = sampleEntry.mono;
+        const srcLen = src.length;
+        const rate = sampleEntry.rate;
+        const maxFramesBySrc = rate === 1.0 ? srcLen : Math.floor((srcLen - 1) / rate);
+        if (sf + maxFramesBySrc < ef) ef = sf + maxFramesBySrc;
+        const count = ef - sf;
+        if (count <= 0) continue;
+
+        const noteGain = Math.pow(velNorm, 1.65) * 0.92 * regComp;
+        const freq = midiToFreq(midi);
+        const maxTrebleCutoff = midi > 76 ? 5800 + this._tone * 3600 : 12000;
+        const cutoff = clamp(
+          freq * (1.8 + Math.pow(velNorm, 1.2) * 7.5) * brightnessScale,
+          380,
+          maxTrebleCutoff
+        );
+        const useLp = cutoff < nyquistSkipLp;
+        const lpAlpha = useLp ? clamp(1 - Math.exp(-twoPiOverSr * cutoff), 0.02, 0.999) : 1.0;
+
+        const atkLen = Math.min(attackFramesSample, count);
+        const offRel = of - sf;
+        const restrikeRel = rf >= 0 ? Math.min(rf - sf, count) : count;
+        const holdEnd = Math.max(atkLen, Math.min(offRel, restrikeRel));
+        const relEnd = Math.max(holdEnd, restrikeRel);
+        mixSampleNoteInto(
+          mix, sf, count, src, srcLen, rate, noteGain,
+          atkLen, holdEnd, relEnd, relCoeff, restrikeCoeff, useLp, lpAlpha
+        );
+      } else {
+        const wt = tables ?? getPianoWavetables();
+        const table =
+          midi < 48 ? wt.bass : midi < 68 ? wt.mid : midi < 82 ? wt.highMid : wt.treble;
+        const count = ef - sf;
+        const freq = midiToFreq(midi);
+        const phaseInc = (freq * WAVETABLE_SIZE) / sampleRate;
+        const tNorm = (midi - 21) / 87;
+        const naturalDecaySec = 4.8 * Math.pow(0.18, tNorm);
+        const decayCoeff = Math.exp(-1 / (sampleRate * naturalDecaySec * 0.38));
+        const synthRelCoeff = Math.exp(-1 / (sampleRate * (noDamper ? 0.24 : 0.1 + this._sustain * 0.18)));
+        const peakGain = Math.pow(velNorm, 1.6) * 0.34 * regComp;
+        const atkLen = Math.min(attackFramesSynth, count);
+        const offRel = of - sf;
+        const restrikeRel = rf >= 0 ? Math.min(rf - sf, count) : count;
+        const holdEnd = Math.max(atkLen, Math.min(offRel, restrikeRel));
+        const relEnd = Math.max(holdEnd, restrikeRel);
+        mixSynthNoteInto(
+          mix, sf, count, table, phaseInc, peakGain,
+          atkLen, holdEnd, relEnd, decayCoeff, synthRelCoeff, restrikeCoeff
+        );
+      }
+    }
+
+    if (shouldCancel?.()) return null;
+    reportProgress(0.82);
+
+    // 母帶單通道管線：三段原聲鋼琴調音 EQ -> 木質 Schroeder/Moorer 殘響 -> 控制率軟拐點壓縮與音量輸出
+    const eqW = createBiquadCoeffs("lowshelf", 210, sampleRate, 1.0, 2.4);
+    const eqP = createBiquadCoeffs("peaking", 3150, sampleRate, 1.05, -6.5 + this._tone * 6.0);
+    const eqH = createBiquadCoeffs("highshelf", 5600, sampleRate, 1.0, -8.0 + this._tone * 8.5);
+
+    const useReverb = this._reverbMix > 0.001;
+    let reverb = null;
+    if (useReverb) {
+      const scaleSr = sampleRate / 44100;
+      reverb = {
+        dryGain: 1 - this._reverbMix * 0.3,
+        wetGain: this._reverbMix,
+        cBuf0: new Float32Array(Math.max(8, Math.round(1313 * scaleSr))),
+        cBuf1: new Float32Array(Math.max(8, Math.round(1493 * scaleSr))),
+        cBuf2: new Float32Array(Math.max(8, Math.round(1637 * scaleSr))),
+        cBuf3: new Float32Array(Math.max(8, Math.round(1811 * scaleSr))),
+        aBuf0: new Float32Array(Math.max(8, Math.round(225 * scaleSr))),
+        aBuf1: new Float32Array(Math.max(8, Math.round(341 * scaleSr))),
+        cIdx0: 0, cIdx1: 0, cIdx2: 0, cIdx3: 0,
+        aIdx0: 0, aIdx1: 0,
+        cLp0: 0, cLp1: 0, cLp2: 0, cLp3: 0,
+      };
+    }
+
+    const fxState = {
+      wz1: 0, wz2: 0,
+      pz1: 0, pz2: 0,
+      hz1: 0, hz2: 0,
+      compAtk: Math.exp(-1 / (sampleRate * 0.005)),
+      compRel: Math.exp(-1 / (sampleRate * 0.2)),
+      compThresh: 0.28,
+      compSlope: 1 - 1 / 3.4,
+      compEnv: 0,
+      compGain: 1.0,
+    };
+    const masterVol = clamp(this._volume, 0, 1.5);
+
+    const wavBuffer = wavOut ? new ArrayBuffer(44 + totalFrames * 2) : null;
+    const wavView = wavOut ? new DataView(wavBuffer) : null;
+    const wavPcm16 = wavOut && IS_LITTLE_ENDIAN ? new Int16Array(wavBuffer, 44, totalFrames) : null;
+    if (wavView) {
+      writeWavHeader(wavView, 1, sampleRate, totalFrames);
+    }
+
+    const chunkSize = 262144; // ~12s @ 22.05kHz
+    sliceStart = nowHighResMs();
+
+    for (let base = 0; base < totalFrames; base += chunkSize) {
+      const end = Math.min(totalFrames, base + chunkSize);
+      processMasterFxChunk(mix, base, end, eqW, eqP, eqH, fxState, reverb, masterVol, wavPcm16, wavView);
+
+      if (end < totalFrames) {
+        if (shouldCancel?.()) return null;
+        const now = nowHighResMs();
+        if (now - sliceStart >= 36) {
+          reportProgress(0.82 + (end / totalFrames) * 0.18);
+          await yieldToEventLoop();
+          if (shouldCancel?.()) return null;
+          sliceStart = nowHighResMs();
+        }
+      }
+    }
+
+    reportProgress(1.0);
+    if (wavOut) {
+      return new Blob([wavBuffer], { type: "audio/wav" });
+    }
+    return { pcm: mix, sampleRate, length: totalFrames, duration: totalFrames / sampleRate };
+  }
+
+  /**
+   * 直接將曲目音符渲染為 16-bit PCM WAV Blob（零額外 AudioBuffer 拷貝，適合背景播放）
+   */
+  async renderNotesToWavBlob(options = {}) {
+    return this._renderNotesDirectPcm({ ...options, wavOut: true });
+  }
+
+  /**
+   * 將整首曲目預渲染為單聲道 AudioBuffer（預設 22.05kHz）
+   * 預設採用極速純 JS Float32 混音管線；若指定 engine: "offline" 則使用 OfflineAudioContext。
+   */
+  async renderNotesToBuffer(options = {}) {
+    const {
+      notes,
+      durationMs,
+      tempo = 1.0,
+      transpose = 0,
+      sampleRate = 22050,
+      tailSec = 2.0,
+      engine = "direct",
+    } = options;
+
+    if (engine !== "offline") {
+      const res = await this._renderNotesDirectPcm({
+        ...options,
+        tailSec,
+        wavOut: false,
+      });
+      if (!res) return null;
+      const ctx = this._ctx && this._ctx.state !== "closed" ? this._ctx : this._getDecodeContext();
+      if (ctx && typeof ctx.createBuffer === "function") {
+        try {
+          const buf = ctx.createBuffer(1, res.length, res.sampleRate);
+          buf.getChannelData(0).set(res.pcm);
+          return buf;
+        } catch {
+          // 回退為相容 AudioBuffer 介面物件
+        }
+      }
+      return {
+        numberOfChannels: 1,
+        length: res.length,
+        sampleRate: res.sampleRate,
+        duration: res.duration,
+        getChannelData(ch) {
+          if (ch !== 0) throw new Error("Only mono channel available");
+          return res.pcm;
+        },
+      };
+    }
+
     const OfflineCtx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
     if (!OfflineCtx) {
       throw new Error("此瀏覽器不支援 OfflineAudioContext 離線渲染");
@@ -1486,10 +2322,13 @@ export class MusicPlayer extends EventTarget {
     this._backgroundRenderMode = options.backgroundRenderMode === true;
     this._bgSampleRate = options.backgroundRenderSampleRate ?? 22050;
     this._bgRenderStatus = "idle"; // "idle" | "rendering" | "ready" | "error"
+    this._bgRenderProgress = 0;
     this._bgRenderError = null;
     this._bgRenderKey = null;
     this._bgRenderUrl = null;
     this._bgRenderPromise = null;
+    this._bgRenderPromiseKey = null;
+    this._bgRenderToken = 0;
     this._bgAudioEl = null;
     this._bgAudioActive = false;
     this._enableMediaSession = options.mediaSession !== false;
@@ -1591,6 +2430,10 @@ export class MusicPlayer extends EventTarget {
     return this._bgRenderStatus;
   }
 
+  get backgroundRenderProgress() {
+    return this._bgRenderProgress;
+  }
+
   get backgroundAudioActive() {
     return this._bgAudioActive;
   }
@@ -1601,6 +2444,7 @@ export class MusicPlayer extends EventTarget {
         detail: {
           mode: this._backgroundRenderMode,
           status: this._bgRenderStatus,
+          progress: this._bgRenderProgress,
           active: this._bgAudioActive,
           error: this._bgRenderError,
         },
@@ -1614,6 +2458,7 @@ export class MusicPlayer extends EventTarget {
   }
 
   _revokeBgRenderUrl() {
+    this._bgRenderToken += 1;
     if (this._bgAudioEl) {
       try {
         this._bgAudioEl.pause();
@@ -1632,8 +2477,11 @@ export class MusicPlayer extends EventTarget {
     }
     this._bgRenderUrl = null;
     this._bgRenderKey = null;
+    this._bgRenderPromise = null;
+    this._bgRenderPromiseKey = null;
     this._bgAudioActive = false;
     this._bgRenderStatus = "idle";
+    this._bgRenderProgress = 0;
     this._bgRenderError = null;
     this._emitRenderState();
   }
@@ -1694,18 +2542,24 @@ export class MusicPlayer extends EventTarget {
     }
     if (this._bgRenderUrl && this._bgRenderKey === key) {
       this._bgRenderStatus = "ready";
+      this._bgRenderProgress = 1;
       this._emitRenderState();
       return this._bgRenderUrl;
     }
-    if (this._bgRenderPromise) {
+    if (this._bgRenderPromise && this._bgRenderPromiseKey === key) {
       return this._bgRenderPromise;
     }
-    if (typeof this.synth.renderNotesToBuffer !== "function") {
+    const canRenderWav = typeof this.synth.renderNotesToWavBlob === "function";
+    const canRenderBuf = typeof this.synth.renderNotesToBuffer === "function";
+    if (!canRenderWav && !canRenderBuf) {
       throw new Error("目前的音源引擎不支援離線渲染");
     }
 
+    const token = ++this._bgRenderToken;
     this._bgRenderStatus = "rendering";
+    this._bgRenderProgress = 0;
     this._bgRenderError = null;
+    this._bgRenderPromiseKey = key;
     this._emitRenderState();
 
     const notesSnapshot = this._notes;
@@ -1713,20 +2567,53 @@ export class MusicPlayer extends EventTarget {
     const tempoSnapshot = this._tempo;
     const transposeSnapshot = this._transpose;
 
-    this._bgRenderPromise = (async () => {
+    const shouldCancel = () =>
+      token !== this._bgRenderToken ||
+      !this._backgroundRenderMode ||
+      this._currentRenderKey() !== key;
+
+    const onProgress = (progress) => {
+      if (shouldCancel()) return;
+      this._bgRenderProgress = progress;
+      this._emitRenderState();
+    };
+
+    const renderPromise = (async () => {
       try {
-        const buffer = await this.synth.renderNotesToBuffer({
-          notes: notesSnapshot,
-          durationMs: durationSnapshot,
-          tempo: tempoSnapshot,
-          transpose: transposeSnapshot,
-          sampleRate: this._bgSampleRate,
-        });
-        const wavBlob = audioBufferToWavBlob(buffer);
+        let wavBlob = null;
+        if (canRenderWav) {
+          wavBlob = await this.synth.renderNotesToWavBlob({
+            notes: notesSnapshot,
+            durationMs: durationSnapshot,
+            tempo: tempoSnapshot,
+            transpose: transposeSnapshot,
+            sampleRate: this._bgSampleRate,
+            onProgress,
+            shouldCancel,
+          });
+        } else {
+          const buffer = await this.synth.renderNotesToBuffer({
+            notes: notesSnapshot,
+            durationMs: durationSnapshot,
+            tempo: tempoSnapshot,
+            transpose: transposeSnapshot,
+            sampleRate: this._bgSampleRate,
+            onProgress,
+            shouldCancel,
+          });
+          if (buffer && !shouldCancel()) {
+            wavBlob = audioBufferToWavBlob(buffer);
+          }
+        }
+
+        if (!wavBlob || shouldCancel()) {
+          return null;
+        }
+
         const url = URL.createObjectURL(wavBlob);
 
         // 若渲染途中已切歌或關閉背景模式，釋放剛生成的 Blob URL
-        if (!this._backgroundRenderMode || this._currentRenderKey() !== key) {
+        if (shouldCancel()) {
           URL.revokeObjectURL(url);
           return null;
         }
@@ -1739,19 +2626,27 @@ export class MusicPlayer extends EventTarget {
         this._bgRenderUrl = url;
         this._bgRenderKey = key;
         this._bgRenderStatus = "ready";
+        this._bgRenderProgress = 1;
         this._emitRenderState();
         return url;
       } catch (err) {
-        this._bgRenderStatus = "error";
-        this._bgRenderError = err?.message ?? String(err);
-        this._emitRenderState();
+        if (token === this._bgRenderToken) {
+          this._bgRenderStatus = "error";
+          this._bgRenderProgress = 0;
+          this._bgRenderError = err?.message ?? String(err);
+          this._emitRenderState();
+        }
         throw err;
       } finally {
-        this._bgRenderPromise = null;
+        if (this._bgRenderPromise === renderPromise) {
+          this._bgRenderPromise = null;
+          this._bgRenderPromiseKey = null;
+        }
       }
     })();
 
-    return this._bgRenderPromise;
+    this._bgRenderPromise = renderPromise;
+    return renderPromise;
   }
 
   /**
@@ -1891,9 +2786,14 @@ export class MusicPlayer extends EventTarget {
     }
 
     if (this._backgroundRenderMode && typeof document !== "undefined") {
+      const playKey = this._currentRenderKey();
+      const playToken = this._bgRenderToken;
       this.synth.unlockAudio?.();
       try {
-        await this._ensureBackgroundAudioRendered();
+        const renderedUrl = await this._ensureBackgroundAudioRendered();
+        // 若渲染途中已切歌或關閉背景模式，直接放棄本次過期播放請求
+        if (this._currentRenderKey() !== playKey) return;
+        if (!renderedUrl && this._bgRenderToken !== playToken && !this._bgRenderUrl) return;
         if (this._backgroundRenderMode && this._bgRenderUrl) {
           this._clearTimer();
           this.synth.stopAll();
@@ -1902,6 +2802,7 @@ export class MusicPlayer extends EventTarget {
           return;
         }
       } catch {
+        if (this._currentRenderKey() !== playKey) return;
         // 離線渲染失敗時自動退回標準 Web Audio 播放
       }
     }

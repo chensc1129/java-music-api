@@ -1,4 +1,4 @@
-const APP_CACHE = "java-music-app-v11";
+const APP_CACHE = "java-music-app-v12";
 const DATA_CACHE = "java-music-data-v1";
 const SAMPLE_CACHE = "java-music-samples-v1";
 

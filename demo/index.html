@@ -2279,7 +2279,8 @@
         if (!bgRenderEnabled) {
           el.btnBgMode.textContent = "🎧 背景播放：關";
         } else if (rs === "rendering") {
-          el.btnBgMode.textContent = "🎧 背景播放：渲染中…";
+          const pct = Math.round((player.backgroundRenderProgress ?? 0) * 100);
+          el.btnBgMode.textContent = pct > 0 ? `🎧 背景播放：渲染中 ${pct}%` : "🎧 背景播放：渲染中…";
         } else if (rs === "error") {
           el.btnBgMode.textContent = "🎧 背景播放：重試";
         } else {
