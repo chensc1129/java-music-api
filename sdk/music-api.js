@@ -102,12 +102,14 @@ function buildArtistsFromSongs(songs) {
     }
   }
 
-  const sorted = [...artistMap.entries()].sort(
-    (a, b) =>
-      b[1].length - a[1].length ||
-      a[0].toLowerCase().localeCompare(b[0].toLowerCase()) ||
-      a[0].localeCompare(b[0])
-  );
+  const sorted = [...artistMap.entries()].sort((a, b) => {
+    const countDiff = b[1].length - a[1].length;
+    if (countDiff !== 0) return countDiff;
+    const al = a[0].toLowerCase();
+    const bl = b[0].toLowerCase();
+    if (al !== bl) return al < bl ? -1 : 1;
+    return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
+  });
 
   const artists = sorted.map(([name, items], idx) => ({
     index: idx,

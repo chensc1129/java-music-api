@@ -700,6 +700,264 @@ function processMasterFxChunk(mix, base, end, eqW, eqP, eqH, st, reverb, masterV
   st.compGain = compGain;
 }
 
+let _cachedPcmWorkerSource = null;
+
+function buildPcmRenderWorkerSource() {
+  if (_cachedPcmWorkerSource) return _cachedPcmWorkerSource;
+  _cachedPcmWorkerSource = `
+const WAVETABLE_SIZE = ${WAVETABLE_SIZE};
+const IS_LITTLE_ENDIAN = ${IS_LITTLE_ENDIAN};
+let _cachedPianoWavetables = null;
+const _sampleMap = new Map();
+
+${clamp.toString()}
+${midiToFreq.toString()}
+${registerGainCompensation.toString()}
+${buildPianoWavetable.toString()}
+function getPianoWavetables() {
+  if (!_cachedPianoWavetables) {
+    _cachedPianoWavetables = {
+      bass: buildPianoWavetable([1.0, 0.68, 0.44, 0.26, 0.16, 0.09, 0.05, 0.025]),
+      mid: buildPianoWavetable([1.0, 0.42, 0.18, 0.07, 0.025]),
+      highMid: buildPianoWavetable([1.0, 0.22, 0.05]),
+      treble: buildPianoWavetable([1.0, 0.09]),
+    };
+  }
+  return _cachedPianoWavetables;
+}
+${createBiquadCoeffs.toString()}
+${writeWavHeader.toString()}
+${mixSampleNoteInto.toString()}
+${mixSynthNoteInto.toString()}
+${processMasterFxChunk.toString()}
+
+function findClosestSample(midi, sampleRate) {
+  const ideal = clamp(Math.round((midi - 21) / 3) * 3 + 21, 21, 108);
+  const idealKey = ideal + ":" + sampleRate;
+  if (_sampleMap.has(idealKey)) {
+    return { sampleMidi: ideal, mono: _sampleMap.get(idealKey) };
+  }
+  let bestMidi = null;
+  let bestDist = Infinity;
+  let bestMono = null;
+  const suffix = ":" + sampleRate;
+  for (const [k, mono] of _sampleMap.entries()) {
+    if (!k.endsWith(suffix)) continue;
+    const m = parseInt(k, 10);
+    const d = Math.abs(m - midi);
+    if (d < bestDist) {
+      bestDist = d;
+      bestMidi = m;
+      bestMono = mono;
+    }
+  }
+  if (bestMidi !== null && bestDist <= 6) {
+    return { sampleMidi: bestMidi, mono: bestMono };
+  }
+  return null;
+}
+
+self.onmessage = (ev) => {
+  const msg = ev.data;
+  if (!msg) return;
+  if (msg.type === "cacheSample") {
+    _sampleMap.set(msg.key, new Float32Array(msg.buffer));
+    return;
+  }
+  if (msg.type !== "render") return;
+  const jobId = msg.jobId;
+  try {
+    const startMsArr = new Float32Array(msg.startMs);
+    const durMsArr = new Float32Array(msg.durMs);
+    const pitchArr = new Int16Array(msg.pitch);
+    const velArr = new Uint8Array(msg.velocity);
+    const noteCount = startMsArr.length;
+    const sampleRate = msg.sampleRate;
+    const safeTempo = clamp(msg.tempo, 0.25, 2.0);
+    const invTempoSec = 0.001 / safeTempo;
+    const totalSec = Math.max(0.5, msg.durationMs * invTempoSec + msg.tailSec);
+    const totalFrames = Math.ceil(totalSec * sampleRate);
+    const mix = new Float32Array(totalFrames);
+
+    const startLeadFrames = Math.round(0.02 * sampleRate);
+    const brightnessScale = 0.65 + msg.tone * 0.75;
+    const attackFramesSample = Math.max(1, Math.round(0.0025 * sampleRate));
+    const attackFramesSynth = Math.max(1, Math.round(0.006 * sampleRate));
+    const restrikeTau = 0.028;
+    const restrikeCoeff = Math.exp(-1 / (sampleRate * restrikeTau));
+    const restrikeTailFrames = Math.ceil(restrikeTau * 4.5 * sampleRate);
+    const useSamples = msg.engineMode === "sample" && _sampleMap.size > 0;
+    const tables = getPianoWavetables();
+
+    const startFrames = new Int32Array(noteCount);
+    const offFrames = new Int32Array(noteCount);
+    const endFrames = new Int32Array(noteCount);
+    const restrikeFrames = new Int32Array(noteCount);
+    restrikeFrames.fill(-1);
+    const midis = new Uint8Array(noteCount);
+    const lastIdxByPitch = new Int32Array(128);
+    lastIdxByPitch.fill(-1);
+
+    for (let i = 0; i < noteCount; i += 1) {
+      const sf = Math.max(0, startLeadFrames + Math.floor(Math.max(0, startMsArr[i]) * invTempoSec * sampleRate));
+      const durSec = Math.max(0.06, durMsArr[i] * invTempoSec);
+      const midi = clamp(Math.round(pitchArr[i] + msg.transpose), 21, 108);
+      const noDamper = midi >= 89;
+      const minRingSec = noDamper ? 0.6 : 0.16 + msg.sustain * 0.38;
+      const holdSec = clamp(Math.max(durSec, minRingSec), 0.1, 10.0);
+      const releaseTau = noDamper ? 0.3 : 0.11 + msg.sustain * 0.22;
+      const of = Math.min(totalFrames, sf + Math.ceil(holdSec * sampleRate));
+      const ef = Math.min(totalFrames, of + Math.ceil(releaseTau * 4.5 * sampleRate));
+      startFrames[i] = sf;
+      offFrames[i] = of;
+      endFrames[i] = ef;
+      midis[i] = midi;
+      const prevIdx = lastIdxByPitch[midi];
+      if (prevIdx !== -1 && sf >= startFrames[prevIdx] && sf < endFrames[prevIdx]) {
+        restrikeFrames[prevIdx] = sf;
+        const cut = sf + restrikeTailFrames;
+        if (cut < endFrames[prevIdx]) endFrames[prevIdx] = cut;
+      }
+      lastIdxByPitch[midi] = i;
+    }
+
+    const sampleLookupCache = new Array(109).fill(undefined);
+    const twoPiOverSr = (2 * Math.PI) / sampleRate;
+    const nyquistSkipLp = sampleRate * 0.44;
+    let lastReportAt = 0;
+
+    for (let i = 0; i < noteCount; i += 1) {
+      if ((i & 127) === 0 && i > 0) {
+        const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+        if (now - lastReportAt >= 60) {
+          lastReportAt = now;
+          self.postMessage({ type: "progress", jobId, progress: (i / noteCount) * 0.8 });
+        }
+      }
+      const sf = startFrames[i];
+      if (sf >= totalFrames) continue;
+      let ef = endFrames[i];
+      if (ef <= sf) continue;
+
+      const midi = midis[i];
+      const velNorm = clamp((velArr[i] || 80) / 127, 0.03, 1);
+      const regComp = registerGainCompensation(midi);
+      const of = offFrames[i];
+      const rf = restrikeFrames[i];
+      const noDamper = midi >= 89;
+      const releaseTau = noDamper ? 0.3 : 0.11 + msg.sustain * 0.22;
+      const relCoeff = Math.exp(-1 / (sampleRate * releaseTau));
+
+      let sampleEntry = null;
+      if (useSamples) {
+        sampleEntry = sampleLookupCache[midi];
+        if (sampleEntry === undefined) {
+          const hit = findClosestSample(midi, sampleRate);
+          if (!hit) {
+            sampleEntry = null;
+          } else {
+            const semitoneDiff = midi - hit.sampleMidi;
+            sampleEntry = {
+              mono: hit.mono,
+              rate: semitoneDiff !== 0 ? Math.pow(2, semitoneDiff / 12) : 1.0,
+            };
+          }
+          sampleLookupCache[midi] = sampleEntry;
+        }
+      }
+
+      if (sampleEntry) {
+        const src = sampleEntry.mono;
+        const srcLen = src.length;
+        const rate = sampleEntry.rate;
+        const maxFramesBySrc = rate === 1.0 ? srcLen : Math.floor((srcLen - 1) / rate);
+        if (sf + maxFramesBySrc < ef) ef = sf + maxFramesBySrc;
+        const count = ef - sf;
+        if (count <= 0) continue;
+        const noteGain = Math.pow(velNorm, 1.65) * 0.92 * regComp;
+        const freq = midiToFreq(midi);
+        const maxTrebleCutoff = midi > 76 ? 5800 + msg.tone * 3600 : 12000;
+        const cutoff = clamp(
+          freq * (1.8 + Math.pow(velNorm, 1.2) * 7.5) * brightnessScale,
+          380,
+          maxTrebleCutoff
+        );
+        const useLp = cutoff < nyquistSkipLp;
+        const lpAlpha = useLp ? clamp(1 - Math.exp(-twoPiOverSr * cutoff), 0.02, 0.999) : 1.0;
+        const atkLen = Math.min(attackFramesSample, count);
+        const offRel = of - sf;
+        const restrikeRel = rf >= 0 ? Math.min(rf - sf, count) : count;
+        const holdEnd = Math.max(atkLen, Math.min(offRel, restrikeRel));
+        const relEnd = Math.max(holdEnd, restrikeRel);
+        mixSampleNoteInto(
+          mix, sf, count, src, srcLen, rate, noteGain,
+          atkLen, holdEnd, relEnd, relCoeff, restrikeCoeff, useLp, lpAlpha
+        );
+      } else {
+        const table = midi < 48 ? tables.bass : midi < 68 ? tables.mid : midi < 82 ? tables.highMid : tables.treble;
+        const count = ef - sf;
+        const freq = midiToFreq(midi);
+        const phaseInc = (freq * WAVETABLE_SIZE) / sampleRate;
+        const tNorm = (midi - 21) / 87;
+        const naturalDecaySec = 4.8 * Math.pow(0.18, tNorm);
+        const decayCoeff = Math.exp(-1 / (sampleRate * naturalDecaySec * 0.38));
+        const synthRelCoeff = Math.exp(-1 / (sampleRate * (noDamper ? 0.24 : 0.1 + msg.sustain * 0.18)));
+        const peakGain = Math.pow(velNorm, 1.6) * 0.34 * regComp;
+        const atkLen = Math.min(attackFramesSynth, count);
+        const offRel = of - sf;
+        const restrikeRel = rf >= 0 ? Math.min(rf - sf, count) : count;
+        const holdEnd = Math.max(atkLen, Math.min(offRel, restrikeRel));
+        const relEnd = Math.max(holdEnd, restrikeRel);
+        mixSynthNoteInto(
+          mix, sf, count, table, phaseInc, peakGain,
+          atkLen, holdEnd, relEnd, decayCoeff, synthRelCoeff, restrikeCoeff
+        );
+      }
+    }
+
+    self.postMessage({ type: "progress", jobId, progress: 0.82 });
+    const eqW = createBiquadCoeffs("lowshelf", 210, sampleRate, 1.0, 2.4);
+    const eqP = createBiquadCoeffs("peaking", 3150, sampleRate, 1.05, -6.5 + msg.tone * 6.0);
+    const eqH = createBiquadCoeffs("highshelf", 5600, sampleRate, 1.0, -8.0 + msg.tone * 8.5);
+    let reverb = null;
+    if (msg.reverbMix > 0.001) {
+      const scaleSr = sampleRate / 44100;
+      reverb = {
+        dryGain: 1 - msg.reverbMix * 0.3,
+        wetGain: msg.reverbMix,
+        cBuf0: new Float32Array(Math.max(8, Math.round(1313 * scaleSr))),
+        cBuf1: new Float32Array(Math.max(8, Math.round(1493 * scaleSr))),
+        cBuf2: new Float32Array(Math.max(8, Math.round(1637 * scaleSr))),
+        cBuf3: new Float32Array(Math.max(8, Math.round(1811 * scaleSr))),
+        aBuf0: new Float32Array(Math.max(8, Math.round(225 * scaleSr))),
+        aBuf1: new Float32Array(Math.max(8, Math.round(341 * scaleSr))),
+        cIdx0: 0, cIdx1: 0, cIdx2: 0, cIdx3: 0, aIdx0: 0, aIdx1: 0,
+        cLp0: 0, cLp1: 0, cLp2: 0, cLp3: 0,
+      };
+    }
+    const fxState = {
+      wz1: 0, wz2: 0, pz1: 0, pz2: 0, hz1: 0, hz2: 0,
+      compAtk: Math.exp(-1 / (sampleRate * 0.005)),
+      compRel: Math.exp(-1 / (sampleRate * 0.2)),
+      compThresh: 0.28,
+      compSlope: 1 - 1 / 3.4,
+      compEnv: 0,
+      compGain: 1.0,
+    };
+    const wavBuffer = new ArrayBuffer(44 + totalFrames * 2);
+    const wavView = new DataView(wavBuffer);
+    const wavPcm16 = IS_LITTLE_ENDIAN ? new Int16Array(wavBuffer, 44, totalFrames) : null;
+    writeWavHeader(wavView, 1, sampleRate, totalFrames);
+    processMasterFxChunk(mix, 0, totalFrames, eqW, eqP, eqH, fxState, reverb, msg.masterVol, wavPcm16, wavView);
+    self.postMessage({ type: "done", jobId, wavBuffer }, [wavBuffer]);
+  } catch (err) {
+    self.postMessage({ type: "error", jobId, message: err && err.message ? err.message : String(err) });
+  }
+};
+`;
+  return _cachedPcmWorkerSource;
+}
+
 /**
  * 將 OfflineAudioContext 產出的 AudioBuffer 編碼為 16-bit PCM WAV Blob
  * 預設用於背景播放模式，交由手機系統原生 <audio> 硬體管線播放，關螢幕零卡頓。
@@ -778,6 +1036,10 @@ export class PianoSynthesizer extends EventTarget {
     this._voicesByPitch = new Map();
     this._sampleBuffers = new Map(); // midi -> AudioBuffer
     this._monoSampleCache = new Map(); // `${midi}:${sampleRate}` -> Float32Array
+    this._renderWorker = null;
+    this._renderWorkerUrl = null;
+    this._renderWorkerSyncedKeys = new Map(); // key -> source AudioBuffer
+    this._renderWorkerJobId = 0;
     this._preloadPromise = null;
     this._loadedCount = 0;
     this._initialized = false;
@@ -1793,6 +2055,163 @@ export class PianoSynthesizer extends EventTarget {
    * - 單通道母帶 3 段原聲調音 EQ + Schroeder/Moorer 木質殘響 + 軟拐點壓縮器
    * - 分段讓出主執行緒（避免卡住 UI）並支援即時取消與進度回報
    */
+  _getRenderWorker() {
+    if (this._renderWorker) return this._renderWorker;
+    if (
+      typeof Worker !== "function" ||
+      typeof Blob !== "function" ||
+      typeof URL?.createObjectURL !== "function"
+    ) {
+      return null;
+    }
+    try {
+      const src = buildPcmRenderWorkerSource();
+      const blob = new Blob([src], { type: "application/javascript" });
+      this._renderWorkerUrl = URL.createObjectURL(blob);
+      this._renderWorker = new Worker(this._renderWorkerUrl);
+      this._renderWorkerSyncedKeys = new Map();
+      return this._renderWorker;
+    } catch {
+      this._disposeRenderWorker();
+      return null;
+    }
+  }
+
+  _disposeRenderWorker() {
+    if (this._renderWorker) {
+      try {
+        this._renderWorker.terminate();
+      } catch {}
+      this._renderWorker = null;
+    }
+    if (this._renderWorkerUrl && typeof URL?.revokeObjectURL === "function") {
+      try {
+        URL.revokeObjectURL(this._renderWorkerUrl);
+      } catch {}
+      this._renderWorkerUrl = null;
+    }
+    this._renderWorkerSyncedKeys.clear();
+  }
+
+  _renderViaWorker({
+    notes,
+    durationMs,
+    tempo = 1.0,
+    transpose = 0,
+    sampleRate = 22050,
+    tailSec = 2.0,
+    normalizeVolume = true,
+    onProgress = null,
+    shouldCancel = null,
+  }) {
+    const worker = this._getRenderWorker();
+    if (!worker) return null;
+
+    // 確認音符已排序，並壓縮成 TypedArray 以減少 structured clone 成本
+    let sortedNotes = notes;
+    for (let i = 1; i < notes.length; i += 1) {
+      if (notes[i].startTimeMs < notes[i - 1].startTimeMs) {
+        sortedNotes = [...notes].sort((a, b) => a.startTimeMs - b.startTimeMs);
+        break;
+      }
+    }
+    const len = sortedNotes.length;
+    const startMs = new Float32Array(len);
+    const durMs = new Float32Array(len);
+    const pitch = new Int16Array(len);
+    const velocity = new Uint8Array(len);
+    for (let i = 0; i < len; i += 1) {
+      const n = sortedNotes[i];
+      startMs[i] = n.startTimeMs;
+      durMs[i] = n.durationMs;
+      pitch[i] = n.pitch;
+      velocity[i] = clamp(Math.round(n.velocity ?? 80), 0, 127);
+    }
+
+    // 僅同步尚未傳遞給 Worker（或取樣已更新）的單聲道取樣緩衝
+    if (this._engineMode === "sample" && this._sampleBuffers.size > 0) {
+      for (const [sampleMidi, buf] of this._sampleBuffers.entries()) {
+        const key = `${sampleMidi}:${sampleRate}`;
+        if (this._renderWorkerSyncedKeys.get(key) === buf) continue;
+        const mono = this._getMonoSample(sampleMidi, buf, sampleRate);
+        const copy = new Float32Array(mono.length);
+        copy.set(mono);
+        worker.postMessage({ type: "cacheSample", key, buffer: copy.buffer }, [copy.buffer]);
+        this._renderWorkerSyncedKeys.set(key, buf);
+      }
+    }
+
+    const jobId = ++this._renderWorkerJobId;
+    const masterVol = normalizeVolume ? 1.0 : clamp(this._volume, 0, 1.5);
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        worker.removeEventListener("message", onMessage);
+        worker.removeEventListener("error", onError);
+      };
+      const cancelJob = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        // 終止正在運算中的 Worker 以立即釋放 CPU
+        this._disposeRenderWorker();
+        resolve(null);
+      };
+      const onMessage = (ev) => {
+        const msg = ev.data;
+        if (!msg || msg.jobId !== jobId) return;
+        if (shouldCancel?.()) {
+          cancelJob();
+          return;
+        }
+        if (msg.type === "progress") {
+          onProgress?.(msg.progress);
+        } else if (msg.type === "done") {
+          settled = true;
+          cleanup();
+          onProgress?.(1.0);
+          resolve(new Blob([msg.wavBuffer], { type: "audio/wav" }));
+        } else if (msg.type === "error") {
+          settled = true;
+          cleanup();
+          reject(new Error(msg.message || "Worker render failed"));
+        }
+      };
+      const onError = (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        this._disposeRenderWorker();
+        reject(err instanceof Error ? err : new Error(err?.message || "Worker error"));
+      };
+
+      worker.addEventListener("message", onMessage);
+      worker.addEventListener("error", onError);
+      worker.postMessage(
+        {
+          type: "render",
+          jobId,
+          startMs: startMs.buffer,
+          durMs: durMs.buffer,
+          pitch: pitch.buffer,
+          velocity: velocity.buffer,
+          durationMs,
+          tempo,
+          transpose,
+          sampleRate,
+          tailSec,
+          engineMode: this._engineMode,
+          tone: this._tone,
+          sustain: this._sustain,
+          reverbMix: this._reverbMix,
+          masterVol,
+        },
+        [startMs.buffer, durMs.buffer, pitch.buffer, velocity.buffer]
+      );
+    });
+  }
+
   async _renderNotesDirectPcm({
     notes,
     durationMs,
@@ -1803,6 +2222,7 @@ export class PianoSynthesizer extends EventTarget {
     onProgress = null,
     shouldCancel = null,
     wavOut = false,
+    normalizeVolume = false,
   } = {}) {
     if (!Array.isArray(notes) || notes.length === 0) {
       throw new Error("沒有可渲染的音符資料");
@@ -2031,7 +2451,7 @@ export class PianoSynthesizer extends EventTarget {
       compEnv: 0,
       compGain: 1.0,
     };
-    const masterVol = clamp(this._volume, 0, 1.5);
+    const masterVol = normalizeVolume ? 1.0 : clamp(this._volume, 0, 1.5);
 
     const wavBuffer = wavOut ? new ArrayBuffer(44 + totalFrames * 2) : null;
     const wavView = wavOut ? new DataView(wavBuffer) : null;
@@ -2068,9 +2488,22 @@ export class PianoSynthesizer extends EventTarget {
 
   /**
    * 直接將曲目音符渲染為 16-bit PCM WAV Blob（零額外 AudioBuffer 拷貝，適合背景播放）
+   * - 優先交由 Web Worker 背景執行緒全速運算，不阻塞主執行緒 UI 與捲簾動畫
+   * - 預設 normalizeVolume=true，輸出固定歸一化音量 1.0，交由 <audio>.volume 即時控制（避免音量雙重衰減）
    */
   async renderNotesToWavBlob(options = {}) {
-    return this._renderNotesDirectPcm({ ...options, wavOut: true });
+    const normalizeVolume = options.normalizeVolume !== false;
+    if (options.useWorker !== false && typeof Worker === "function") {
+      try {
+        const workerPromise = this._renderViaWorker({ ...options, normalizeVolume });
+        if (workerPromise) {
+          return await workerPromise;
+        }
+      } catch {
+        // Worker 失敗或受 CSP 限制時自動回退主執行緒分段混音
+      }
+    }
+    return this._renderNotesDirectPcm({ ...options, wavOut: true, normalizeVolume });
   }
 
   /**
@@ -2329,8 +2762,17 @@ export class MusicPlayer extends EventTarget {
     this._bgRenderPromise = null;
     this._bgRenderPromiseKey = null;
     this._bgRenderToken = 0;
+    this._bgRenderCache = new Map(); // renderKey -> blobUrl (LRU)
+    this._bgRenderCacheMax = clamp(Math.round(options.backgroundRenderCacheSize ?? 3), 1, 8);
+    this._bgPrerenderToken = 0;
+    this._bgPrerenderKey = null;
+    this._bgPrerenderPromise = null;
+    this._bgParamRerenderTimer = null;
     this._bgAudioEl = null;
     this._bgAudioActive = false;
+    this._bgAudioMode = "idle"; // "idle" | "keepalive" | "track"
+    this._bgSwappingSrc = false;
+    this._lastMetaSyncAt = 0;
     this._enableMediaSession = options.mediaSession !== false;
     this._album = options.album ?? "Java Music 鋼琴曲庫";
     this._artwork = Array.isArray(options.artwork) ? options.artwork : [];
@@ -2407,6 +2849,13 @@ export class MusicPlayer extends EventTarget {
     } catch {
       // 忽略預解鎖錯誤
     }
+    if (this._backgroundRenderMode && typeof document !== "undefined") {
+      // 背景播放模式統一由單一 _bgAudioEl 維持通道，避免雙 <audio> 互搶導致鎖屏通知閃退重現
+      if (this._bgAudioMode === "track" && this._status === "playing") {
+        return true;
+      }
+      return this._enterBgKeepalive();
+    }
     try {
       return this.synth.acquireMediaChannel?.() ?? false;
     } catch {
@@ -2418,6 +2867,14 @@ export class MusicPlayer extends EventTarget {
    * 釋放系統音樂／影片播放通道與重置 Media Session 狀態
    */
   releaseMediaChannel() {
+    this._bgAudioMode = "idle";
+    this._bgAudioActive = false;
+    this._bgSwappingSrc = false;
+    if (this._bgAudioEl) {
+      try {
+        this._bgAudioEl.pause();
+      } catch {}
+    }
     this.synth.releaseMediaChannel?.({ resetSession: true });
     this._setMediaSessionPlaybackState("none");
   }
@@ -2438,6 +2895,10 @@ export class MusicPlayer extends EventTarget {
     return this._bgAudioActive;
   }
 
+  get backgroundKeepaliveActive() {
+    return this._bgAudioMode === "keepalive";
+  }
+
   _emitRenderState() {
     this.dispatchEvent(
       new CustomEvent("renderstatechange", {
@@ -2452,37 +2913,363 @@ export class MusicPlayer extends EventTarget {
     );
   }
 
-  _currentRenderKey() {
-    if (!this._song || !this._version) return null;
-    return `${this._song.id}:${this._version.name}:${this._tempo}:${this._transpose}`;
+  _computeRenderKey(song = this._song, version = this._version, transpose = this._transpose) {
+    if (!song || !version) return null;
+    const eng = this.synth?._engineMode ?? "sample";
+    const loaded = eng === "sample" ? (this.synth?.sampleProgress?.loaded ?? 0) : 0;
+    const rev = Math.round((this.synth?._reverbMix ?? 0.22) * 100);
+    const tone = Math.round((this.synth?._tone ?? 0.48) * 100);
+    const sus = Math.round((this.synth?._sustain ?? 0.45) * 100);
+    return `${song.id}:${version.name}:${transpose}:${eng}:${loaded}:${rev}:${tone}:${sus}`;
   }
 
-  _revokeBgRenderUrl() {
+  _currentRenderKey() {
+    return this._computeRenderKey(this._song, this._version, this._transpose);
+  }
+
+  _getCachedBgRenderUrl(key) {
+    if (!key || !this._bgRenderCache.has(key)) return null;
+    const url = this._bgRenderCache.get(key);
+    // 刷新 LRU 順序（最近使用移至尾端）
+    this._bgRenderCache.delete(key);
+    this._bgRenderCache.set(key, url);
+    return url;
+  }
+
+  _cacheBgRenderUrl(key, url) {
+    if (!key || !url) return;
+    if (this._bgRenderCache.has(key)) {
+      const old = this._bgRenderCache.get(key);
+      if (old !== url) {
+        this._bgRenderCache.delete(key);
+        this._scheduleRevokeUrl(old);
+      } else {
+        this._bgRenderCache.delete(key);
+      }
+    }
+    this._bgRenderCache.set(key, url);
+    const activeSrc = this._bgAudioEl?.getAttribute?.("src") ?? null;
+    while (this._bgRenderCache.size > this._bgRenderCacheMax) {
+      let evictedKey = null;
+      for (const k of this._bgRenderCache.keys()) {
+        if (this._bgRenderCache.get(k) !== activeSrc && this._bgRenderCache.get(k) !== this._bgRenderUrl) {
+          evictedKey = k;
+          break;
+        }
+      }
+      if (!evictedKey) break;
+      const evictedUrl = this._bgRenderCache.get(evictedKey);
+      this._bgRenderCache.delete(evictedKey);
+      this._scheduleRevokeUrl(evictedUrl);
+    }
+  }
+
+  _scheduleRevokeUrl(url, delayMs = 1000) {
+    if (!url || typeof URL?.revokeObjectURL !== "function") return;
+    const doRevoke = () => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {}
+    };
+    if (delayMs > 0) {
+      setTimeout(doRevoke, delayMs);
+    } else {
+      doRevoke();
+    }
+  }
+
+  _clearBgRenderCache() {
+    for (const url of this._bgRenderCache.values()) {
+      this._scheduleRevokeUrl(url, 0);
+    }
+    this._bgRenderCache.clear();
+  }
+
+  _cancelBgParamRerender() {
+    if (this._bgParamRerenderTimer !== null) {
+      clearTimeout(this._bgParamRerenderTimer);
+      this._bgParamRerenderTimer = null;
+    }
+  }
+
+  _scheduleBgParamRerender() {
+    if (!this._backgroundRenderMode || !this._bgAudioActive || this._status !== "playing") {
+      return;
+    }
+    this._cancelBgParamRerender();
+    this._bgParamRerenderTimer = setTimeout(async () => {
+      this._bgParamRerenderTimer = null;
+      if (!this._backgroundRenderMode || !this._bgAudioActive || this._status !== "playing") {
+        return;
+      }
+      const nextKey = this._currentRenderKey();
+      if (!nextKey || nextKey === this._bgRenderKey) return;
+      try {
+        const cached = this._getCachedBgRenderUrl(nextKey);
+        const url = cached ?? (await this._renderBackgroundWavFor({
+          notes: this._notes,
+          durationMs: this._durationMs,
+          transpose: this._transpose,
+          key: nextKey,
+          silent: true,
+        }));
+        if (url && this._backgroundRenderMode && this._currentRenderKey() === nextKey && this._status === "playing") {
+          const switchMs = this.getCurrentTimeMs();
+          this._bgRenderUrl = url;
+          this._bgRenderKey = nextKey;
+          this._bgRenderStatus = "ready";
+          this._bgRenderProgress = 1;
+          await this._startBgAudioAt(switchMs);
+        }
+      } catch {
+        // 參數重渲染失敗時維持當前音訊不中斷
+      }
+    }, 220);
+  }
+
+  _normalizeSongVersion(song, versionIndexOrName = 0) {
+    let version = null;
+    if (Array.isArray(song?.versions)) {
+      if (typeof versionIndexOrName === "number") {
+        version = song.versions[versionIndexOrName] ?? song.versions[0];
+      } else if (typeof versionIndexOrName === "string") {
+        const key = versionIndexOrName.toLowerCase();
+        version =
+          song.versions.find((v) => v.name.toLowerCase() === key) ?? song.versions[0];
+      } else {
+        version = song.versions[0];
+      }
+    } else if (Array.isArray(song?.notes)) {
+      version = song;
+    }
+    if (!version || !Array.isArray(version.notes)) {
+      throw new Error("無效的曲目或音符資料");
+    }
+    const tickMs = song.tickMs ?? 50;
+    const notes = version.notes
+      .map((n) => {
+        const tick = Array.isArray(n) ? n[0] : n.tick;
+        const pitch = Array.isArray(n) ? n[1] : n.pitch;
+        const velocity = Array.isArray(n) ? n[2] : n.velocity;
+        const durationTicks = Array.isArray(n) ? n[3] : n.durationTicks;
+        const startTimeMs = Array.isArray(n) ? tick * tickMs : n.startTimeMs ?? tick * tickMs;
+        const durationMs = Array.isArray(n)
+          ? durationTicks * tickMs
+          : n.durationMs ?? durationTicks * tickMs;
+        return { tick, pitch, velocity, durationTicks, startTimeMs, durationMs };
+      })
+      .sort((a, b) => a.startTimeMs - b.startTimeMs);
+    const durationMs =
+      version.durationMs ??
+      notes.reduce((m, n) => Math.max(m, n.startTimeMs + n.durationMs), 0);
+    return { version, notes, durationMs };
+  }
+
+  async _renderBackgroundWavFor({ notes, durationMs, transpose, key, silent = false }) {
+    const canRenderWav = typeof this.synth.renderNotesToWavBlob === "function";
+    const canRenderBuf = typeof this.synth.renderNotesToBuffer === "function";
+    if (!canRenderWav && !canRenderBuf) {
+      throw new Error("目前的音源引擎不支援離線渲染");
+    }
+    let wavBlob = null;
+    if (canRenderWav) {
+      wavBlob = await this.synth.renderNotesToWavBlob({
+        notes,
+        durationMs,
+        tempo: 1.0,
+        transpose,
+        sampleRate: this._bgSampleRate,
+        normalizeVolume: true,
+        onProgress: null,
+        shouldCancel: () => !this._backgroundRenderMode || (silent && this._currentRenderKey() !== key),
+      });
+    } else {
+      const buffer = await this.synth.renderNotesToBuffer({
+        notes,
+        durationMs,
+        tempo: 1.0,
+        transpose,
+        sampleRate: this._bgSampleRate,
+      });
+      if (buffer) {
+        wavBlob = audioBufferToWavBlob(buffer);
+      }
+    }
+    if (!wavBlob || !this._backgroundRenderMode) return null;
+    const url = URL.createObjectURL(wavBlob);
+    this._cacheBgRenderUrl(key, url);
+    return url;
+  }
+
+  /**
+   * 預先在背景編譯指定曲目（例如下一首）寫入 LRU 快取，不影響當前播放與鎖屏通知
+   */
+  async prerenderSong(song, versionIndexOrName = 0) {
+    if (!this._backgroundRenderMode || !song) return null;
+    const canRenderWav = typeof this.synth.renderNotesToWavBlob === "function";
+    const canRenderBuf = typeof this.synth.renderNotesToBuffer === "function";
+    if (!canRenderWav && !canRenderBuf) return null;
+
+    let normalized;
+    try {
+      normalized = this._normalizeSongVersion(song, versionIndexOrName);
+    } catch {
+      return null;
+    }
+    if (!normalized.notes.length) return null;
+
+    const key = this._computeRenderKey(song, normalized.version, this._transpose);
+    if (!key) return null;
+    const cached = this._getCachedBgRenderUrl(key);
+    if (cached) return cached;
+    if (this._bgPrerenderPromise && this._bgPrerenderKey === key) {
+      return this._bgPrerenderPromise;
+    }
+
+    const token = ++this._bgPrerenderToken;
+    this._bgPrerenderKey = key;
+    const p = (async () => {
+      try {
+        let wavBlob = null;
+        const shouldCancel = () =>
+          token !== this._bgPrerenderToken || !this._backgroundRenderMode;
+        if (canRenderWav) {
+          wavBlob = await this.synth.renderNotesToWavBlob({
+            notes: normalized.notes,
+            durationMs: normalized.durationMs,
+            tempo: 1.0,
+            transpose: this._transpose,
+            sampleRate: this._bgSampleRate,
+            normalizeVolume: true,
+            shouldCancel,
+          });
+        } else {
+          const buffer = await this.synth.renderNotesToBuffer({
+            notes: normalized.notes,
+            durationMs: normalized.durationMs,
+            tempo: 1.0,
+            transpose: this._transpose,
+            sampleRate: this._bgSampleRate,
+          });
+          if (buffer && !shouldCancel()) {
+            wavBlob = audioBufferToWavBlob(buffer);
+          }
+        }
+        if (!wavBlob || shouldCancel()) return null;
+        const url = URL.createObjectURL(wavBlob);
+        if (shouldCancel()) {
+          this._scheduleRevokeUrl(url, 0);
+          return null;
+        }
+        this._cacheBgRenderUrl(key, url);
+        return url;
+      } catch {
+        return null;
+      } finally {
+        if (this._bgPrerenderPromise === p) {
+          this._bgPrerenderPromise = null;
+          this._bgPrerenderKey = null;
+        }
+      }
+    })();
+
+    this._bgPrerenderPromise = p;
+    return p;
+  }
+
+  _getBgKeepaliveUrl() {
+    if (typeof this.synth?._getCompanionAudioUrl === "function") {
+      return this.synth._getCompanionAudioUrl();
+    }
+    if (typeof this.synth?._mediaChannelAudioUrl === "string" && this.synth._mediaChannelAudioUrl) {
+      return this.synth._mediaChannelAudioUrl;
+    }
+    return null;
+  }
+
+  _enterBgKeepalive() {
+    if (typeof document === "undefined") return false;
+    const keepaliveUrl = this._getBgKeepaliveUrl();
+    if (!keepaliveUrl) {
+      return this.synth.acquireMediaChannel?.() ?? false;
+    }
+    const audioEl = this._ensureBgAudioEl();
+    if (!audioEl) {
+      return this.synth.acquireMediaChannel?.() ?? false;
+    }
+    const currentAttrSrc = audioEl.getAttribute("src");
+    const needSwap = currentAttrSrc !== keepaliveUrl;
+    this._bgAudioMode = "keepalive";
+    this._bgAudioActive = false;
+    audioEl.loop = true;
+    audioEl.muted = false;
+    audioEl.volume = 1;
+
+    if (needSwap) {
+      // 直接替換 src（不呼叫 removeAttribute("src") / load()），防止鎖屏媒體卡片被銷毀重繪
+      this._bgSwappingSrc = true;
+      audioEl.setAttribute("src", keepaliveUrl);
+    }
+
+    if (needSwap || audioEl.paused) {
+      try {
+        const p = audioEl.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            this._bgSwappingSrc = false;
+          }).catch(() => {
+            this._bgSwappingSrc = false;
+          });
+        } else {
+          this._bgSwappingSrc = false;
+        }
+      } catch {
+        this._bgSwappingSrc = false;
+      }
+    }
+    this._setMediaSessionPlaybackState("playing");
+    this._emitRenderState();
+    return true;
+  }
+
+  _revokeBgRenderUrl({ keepAlive = false, clearCache = false } = {}) {
     this._bgRenderToken += 1;
-    if (this._bgAudioEl) {
+    this._cancelBgParamRerender();
+    const oldUrl = this._bgRenderUrl;
+    const shouldKeep =
+      keepAlive && this._backgroundRenderMode && typeof document !== "undefined";
+
+    if (shouldKeep) {
+      this._enterBgKeepalive();
+    } else if (this._bgAudioEl) {
+      this._bgAudioMode = "idle";
+      this._bgAudioActive = false;
+      this._bgSwappingSrc = false;
       try {
         this._bgAudioEl.pause();
-        this._bgAudioEl.removeAttribute("src");
-        this._bgAudioEl.load?.();
       } catch {
         // 忽略清理例外
       }
+    } else {
+      this._bgAudioMode = "idle";
+      this._bgAudioActive = false;
     }
-    if (this._bgRenderUrl && typeof URL?.revokeObjectURL === "function") {
-      try {
-        URL.revokeObjectURL(this._bgRenderUrl);
-      } catch {
-        // 忽略
-      }
-    }
+
     this._bgRenderUrl = null;
     this._bgRenderKey = null;
     this._bgRenderPromise = null;
     this._bgRenderPromiseKey = null;
-    this._bgAudioActive = false;
     this._bgRenderStatus = "idle";
     this._bgRenderProgress = 0;
     this._bgRenderError = null;
+
+    if (clearCache) {
+      this._bgPrerenderToken += 1;
+      this._clearBgRenderCache();
+      if (oldUrl && !this._bgRenderCache.size) {
+        this._scheduleRevokeUrl(oldUrl, 0);
+      }
+    }
     this._emitRenderState();
   }
 
@@ -2507,16 +3294,18 @@ export class MusicPlayer extends EventTarget {
       document.body.appendChild(audioEl);
     }
 
+    audioEl.addEventListener("playing", () => {
+      this._bgSwappingSrc = false;
+    });
     audioEl.addEventListener("timeupdate", () => {
-      if (this._bgAudioActive && this._status === "playing") {
+      if (this._bgAudioMode === "track" && this._bgAudioActive && this._status === "playing") {
         this._updateMediaSessionPosition(false);
       }
     });
     audioEl.addEventListener("ended", () => {
-      if (!this._bgAudioActive) return;
-      // 切歌／編譯下一首之前先接回伴隨媒體通道，避免鎖屏中斷
-      this.synth.acquireMediaChannel?.();
-      this._bgAudioActive = false;
+      if (this._bgAudioMode !== "track" || !this._bgAudioActive) return;
+      // 同一個 <audio> 直接切回 keepalive.mp3 持續循環，避免鎖屏媒體通知消失後重現
+      this._enterBgKeepalive();
       this._status = "ready";
       this._songOffsetMs = this._durationMs;
       this._emitState();
@@ -2524,7 +3313,9 @@ export class MusicPlayer extends EventTarget {
       this.dispatchEvent(new CustomEvent("ended", { detail: this.getState() }));
     });
     audioEl.addEventListener("pause", () => {
-      if (this._bgAudioActive && this._status === "playing" && !audioEl.ended) {
+      // 切換 src 時瀏覽器內部會觸發短暫 pause，忽略之以免誤判為使用者暫停
+      if (this._bgSwappingSrc) return;
+      if (this._bgAudioMode === "track" && this._bgAudioActive && this._status === "playing" && !audioEl.ended) {
         this._songOffsetMs = clamp(audioEl.currentTime * 1000, 0, this._durationMs);
         this._status = "paused";
         this._setMediaSessionPlaybackState("paused");
@@ -2548,8 +3339,42 @@ export class MusicPlayer extends EventTarget {
       this._emitRenderState();
       return this._bgRenderUrl;
     }
+    const cachedUrl = this._getCachedBgRenderUrl(key);
+    if (cachedUrl) {
+      this._bgRenderUrl = cachedUrl;
+      this._bgRenderKey = key;
+      this._bgRenderStatus = "ready";
+      this._bgRenderProgress = 1;
+      this._emitRenderState();
+      return cachedUrl;
+    }
     if (this._bgRenderPromise && this._bgRenderPromiseKey === key) {
       return this._bgRenderPromise;
+    }
+    // 若該曲目正在背景預渲染，直接沿用其 Promise，避免重複運算
+    if (this._bgPrerenderPromise && this._bgPrerenderKey === key) {
+      const preToken = ++this._bgRenderToken;
+      this._bgRenderStatus = "rendering";
+      this._bgRenderProgress = 0.5;
+      this._bgRenderError = null;
+      this._bgRenderPromiseKey = key;
+      this._setMediaSessionPlaybackState("playing");
+      this._updateMediaSessionMetadata(true);
+      this._emitRenderState();
+      try {
+        const preUrl = await this._bgPrerenderPromise;
+        if (preUrl && preToken === this._bgRenderToken && this._currentRenderKey() === key) {
+          this._bgRenderUrl = preUrl;
+          this._bgRenderKey = key;
+          this._bgRenderStatus = "ready";
+          this._bgRenderProgress = 1;
+          this._updateMediaSessionMetadata(true);
+          this._emitRenderState();
+          return preUrl;
+        }
+      } catch {
+        // 預渲染失敗則改走下方正常渲染流程
+      }
     }
     const canRenderWav = typeof this.synth.renderNotesToWavBlob === "function";
     const canRenderBuf = typeof this.synth.renderNotesToBuffer === "function";
@@ -2558,15 +3383,19 @@ export class MusicPlayer extends EventTarget {
     }
 
     const token = ++this._bgRenderToken;
-    // 編譯／離線渲染期間也保持佔用系統媒體通道，防止手機鎖屏中斷
+    // 編譯／離線渲染期間由單一 _bgAudioEl 持續播放 keepalive，並於鎖定畫面維持卡片與「等待中」狀態
     if (typeof document !== "undefined") {
       this.synth.unlockAudio?.();
-      this.synth.acquireMediaChannel?.();
+      if (this._status !== "playing" || this._bgAudioMode !== "idle") {
+        this._enterBgKeepalive();
+      }
     }
     this._bgRenderStatus = "rendering";
     this._bgRenderProgress = 0;
     this._bgRenderError = null;
     this._bgRenderPromiseKey = key;
+    this._setMediaSessionPlaybackState("playing");
+    this._updateMediaSessionMetadata(true);
     this._emitRenderState();
 
     const notesSnapshot = this._notes;
@@ -2582,6 +3411,7 @@ export class MusicPlayer extends EventTarget {
     const onProgress = (progress) => {
       if (shouldCancel()) return;
       this._bgRenderProgress = progress;
+      this._updateMediaSessionMetadata(false);
       this._emitRenderState();
     };
 
@@ -2592,9 +3422,10 @@ export class MusicPlayer extends EventTarget {
           wavBlob = await this.synth.renderNotesToWavBlob({
             notes: notesSnapshot,
             durationMs: durationSnapshot,
-            tempo: tempoSnapshot,
+            tempo: 1.0,
             transpose: transposeSnapshot,
             sampleRate: this._bgSampleRate,
+            normalizeVolume: true,
             onProgress,
             shouldCancel,
           });
@@ -2602,7 +3433,7 @@ export class MusicPlayer extends EventTarget {
           const buffer = await this.synth.renderNotesToBuffer({
             notes: notesSnapshot,
             durationMs: durationSnapshot,
-            tempo: tempoSnapshot,
+            tempo: 1.0,
             transpose: transposeSnapshot,
             sampleRate: this._bgSampleRate,
             onProgress,
@@ -2621,19 +3452,16 @@ export class MusicPlayer extends EventTarget {
 
         // 若渲染途中已切歌或關閉背景模式，釋放剛生成的 Blob URL
         if (shouldCancel()) {
-          URL.revokeObjectURL(url);
+          this._scheduleRevokeUrl(url, 0);
           return null;
         }
 
-        if (this._bgRenderUrl && this._bgRenderUrl !== url) {
-          try {
-            URL.revokeObjectURL(this._bgRenderUrl);
-          } catch {}
-        }
+        this._cacheBgRenderUrl(key, url);
         this._bgRenderUrl = url;
         this._bgRenderKey = key;
         this._bgRenderStatus = "ready";
         this._bgRenderProgress = 1;
+        this._updateMediaSessionMetadata(true);
         this._emitRenderState();
         return url;
       } catch (err) {
@@ -2641,6 +3469,7 @@ export class MusicPlayer extends EventTarget {
           this._bgRenderStatus = "error";
           this._bgRenderProgress = 0;
           this._bgRenderError = err?.message ?? String(err);
+          this._updateMediaSessionMetadata(true);
           this._emitRenderState();
         }
         throw err;
@@ -2670,7 +3499,7 @@ export class MusicPlayer extends EventTarget {
 
     if (!next) {
       const wasBgActive = this._bgAudioActive;
-      this._revokeBgRenderUrl();
+      this._revokeBgRenderUrl({ clearCache: true });
       if (wasPlaying && wasBgActive) {
         this._songOffsetMs = resumeMs;
         this._status = "paused";
@@ -2705,25 +3534,39 @@ export class MusicPlayer extends EventTarget {
       throw new Error("背景音訊尚未準備完成");
     }
     if (audioEl.getAttribute("src") !== this._bgRenderUrl) {
+      this._bgSwappingSrc = true;
       audioEl.setAttribute("src", this._bgRenderUrl);
     }
+    audioEl.loop = false;
+    audioEl.muted = false;
     const targetSec = clamp(startMs / 1000, 0, Math.max(0, this._durationMs / 1000));
     audioEl.volume = clamp(this.synth._volume ?? 0.85, 0, 1);
+    audioEl.playbackRate = this._tempo;
+    if ("preservesPitch" in audioEl) audioEl.preservesPitch = true;
+    if ("webkitPreservesPitch" in audioEl) audioEl.webkitPreservesPitch = true;
+    this._bgAudioMode = "track";
     this._bgAudioActive = true;
-    try {
-      audioEl.currentTime = targetSec;
-    } catch {
-      // 某些瀏覽器需在 metadata 載入後才能設定 currentTime
+    if (targetSec > 0) {
+      try {
+        audioEl.currentTime = targetSec;
+      } catch {
+        // 某些瀏覽器需在 metadata 載入後才能設定 currentTime
+      }
     }
     const playPromise = audioEl.play();
     if (playPromise && typeof playPromise.then === "function") {
       try {
         await playPromise;
+        this._bgSwappingSrc = false;
       } catch (err) {
+        this._bgSwappingSrc = false;
+        this._bgAudioMode = "idle";
         this._bgAudioActive = false;
         this._emitRenderState();
         throw err;
       }
+    } else {
+      this._bgSwappingSrc = false;
     }
     if (Math.abs(audioEl.currentTime - targetSec) > 0.35 && targetSec > 0) {
       try {
@@ -2732,63 +3575,42 @@ export class MusicPlayer extends EventTarget {
     }
     this._status = "playing";
     this._setMediaSessionPlaybackState("playing");
+    this._updateMediaSessionMetadata(true);
     this._updateMediaSessionPosition(true);
     this._emitState();
     this._emitRenderState();
   }
 
   load(song, versionIndexOrName = 0, { keepMediaChannel = false } = {}) {
-    if (keepMediaChannel && this._bgAudioActive) {
-      // 在暫停背景音訊與清除 src 前先由伴隨通道接手，確保零空窗
-      this.synth.acquireMediaChannel?.();
+    const { version, notes, durationMs } = this._normalizeSongVersion(song, versionIndexOrName);
+    const nextKey = this._computeRenderKey(song, version, this._transpose);
+    const cachedUrl =
+      this._backgroundRenderMode && nextKey ? this._getCachedBgRenderUrl(nextKey) : null;
+    const keepBg =
+      keepMediaChannel && this._backgroundRenderMode && typeof document !== "undefined";
+    // 若目標曲目已命中 LRU 快取，無需先切回 keepalive.mp3，可直接零空窗開播
+    if (keepBg && !cachedUrl) {
+      this._enterBgKeepalive();
     }
     this.stop({ keepMediaChannel });
 
-    let version = null;
-    if (Array.isArray(song?.versions)) {
-      if (typeof versionIndexOrName === "number") {
-        version = song.versions[versionIndexOrName] ?? song.versions[0];
-      } else if (typeof versionIndexOrName === "string") {
-        const key = versionIndexOrName.toLowerCase();
-        version =
-          song.versions.find((v) => v.name.toLowerCase() === key) ?? song.versions[0];
-      } else {
-        version = song.versions[0];
-      }
-    } else if (Array.isArray(song?.notes)) {
-      version = song;
-    }
-
-    if (!version || !Array.isArray(version.notes)) {
-      throw new Error("無效的曲目或音符資料");
-    }
-
-    const tickMs = song.tickMs ?? 50;
     this._song = song;
     this._version = version;
-    this._notes = version.notes
-      .map((n) => {
-        const tick = Array.isArray(n) ? n[0] : n.tick;
-        const pitch = Array.isArray(n) ? n[1] : n.pitch;
-        const velocity = Array.isArray(n) ? n[2] : n.velocity;
-        const durationTicks = Array.isArray(n) ? n[3] : n.durationTicks;
-        const startTimeMs = Array.isArray(n) ? tick * tickMs : n.startTimeMs ?? tick * tickMs;
-        const durationMs = Array.isArray(n)
-          ? durationTicks * tickMs
-          : n.durationMs ?? durationTicks * tickMs;
-        return { tick, pitch, velocity, durationTicks, startTimeMs, durationMs };
-      })
-      .sort((a, b) => a.startTimeMs - b.startTimeMs);
+    this._notes = notes;
+    this._durationMs = durationMs;
 
-    this._durationMs =
-      version.durationMs ??
-      this._notes.reduce((m, n) => Math.max(m, n.startTimeMs + n.durationMs), 0);
-
-    this._revokeBgRenderUrl();
+    this._revokeBgRenderUrl({ keepAlive: keepBg && !cachedUrl });
+    if (cachedUrl) {
+      this._bgRenderUrl = cachedUrl;
+      this._bgRenderKey = nextKey;
+      this._bgRenderStatus = "ready";
+      this._bgRenderProgress = 1;
+      this._emitRenderState();
+    }
     this._songOffsetMs = 0;
     this._nextNoteIndex = 0;
     this._status = "ready";
-    this._updateMediaSessionMetadata();
+    this._updateMediaSessionMetadata(true);
     this._emitState();
     return this.getState();
   }
@@ -2805,8 +3627,14 @@ export class MusicPlayer extends EventTarget {
     if (this._backgroundRenderMode && typeof document !== "undefined") {
       const playKey = this._currentRenderKey();
       const playToken = this._bgRenderToken;
+      const alreadyRendered = Boolean(
+        (this._bgRenderUrl && this._bgRenderKey === playKey) ||
+        this._bgRenderCache.has(playKey)
+      );
       this.synth.unlockAudio?.();
-      this.synth.acquireMediaChannel?.();
+      if (!alreadyRendered) {
+        this._enterBgKeepalive();
+      }
       try {
         const renderedUrl = await this._ensureBackgroundAudioRendered();
         // 若渲染途中已切歌或關閉背景模式，直接放棄本次過期播放請求
@@ -2821,7 +3649,13 @@ export class MusicPlayer extends EventTarget {
         }
       } catch {
         if (this._currentRenderKey() !== playKey) return;
-        // 離線渲染失敗時自動退回標準 Web Audio 播放（維持已取得的媒體通道）
+        // 離線渲染失敗，停止背景 keepalive 並退回標準 Web Audio 播放
+        this._bgAudioMode = "idle";
+        this._bgAudioActive = false;
+        this._bgSwappingSrc = false;
+        if (this._bgAudioEl) {
+          try { this._bgAudioEl.pause(); } catch {}
+        }
       }
     }
 
@@ -2842,6 +3676,23 @@ export class MusicPlayer extends EventTarget {
   }
 
   pause() {
+    if (this._bgAudioMode === "keepalive" && this._bgRenderStatus === "rendering") {
+      // 使用者在編譯等待期間按暫停：取消編譯並停止 keepalive
+      this._bgRenderToken += 1;
+      this._bgRenderStatus = "idle";
+      this._bgRenderProgress = 0;
+      this._bgAudioMode = "idle";
+      if (this._bgAudioEl) {
+        try {
+          this._bgAudioEl.pause();
+        } catch {}
+      }
+      this._setMediaSessionPlaybackState("paused");
+      this._updateMediaSessionMetadata(true);
+      this._emitRenderState();
+      this._emitState();
+      return;
+    }
     if (this._status !== "playing") return;
     this._songOffsetMs = this.getCurrentTimeMs();
     if (this._bgAudioActive && this._bgAudioEl) {
@@ -2861,7 +3712,10 @@ export class MusicPlayer extends EventTarget {
   stop({ keepMediaChannel = false } = {}) {
     this._clearTimer();
     this.synth.stopAll();
-    if (this._bgAudioEl) {
+    const keepBgKeepalive = keepMediaChannel && this._bgAudioMode === "keepalive";
+    if (this._bgAudioEl && !keepBgKeepalive) {
+      this._bgAudioMode = "idle";
+      this._bgSwappingSrc = false;
       try {
         this._bgAudioEl.pause();
         this._bgAudioEl.currentTime = 0;
@@ -2909,17 +3763,27 @@ export class MusicPlayer extends EventTarget {
   setTempo(tempo) {
     const nextTempo = clamp(tempo, 0.25, 2.0);
     if (nextTempo === this._tempo) return;
-    if (this._status === "playing") {
+    if (this._status === "playing" && !this._bgAudioActive) {
       this._songOffsetMs = this.getCurrentTimeMs();
       this._audioStartCtxTime = this.synth.audioContext.currentTime;
     }
     this._tempo = nextTempo;
+    if (this._bgAudioEl) {
+      try {
+        this._bgAudioEl.playbackRate = nextTempo;
+        if ("preservesPitch" in this._bgAudioEl) this._bgAudioEl.preservesPitch = true;
+        if ("webkitPreservesPitch" in this._bgAudioEl) this._bgAudioEl.webkitPreservesPitch = true;
+      } catch {}
+    }
     this._updateMediaSessionPosition(true);
     this._emitState();
   }
 
   setTranspose(semitones) {
-    this._transpose = clamp(Math.round(semitones), -24, 24);
+    const next = clamp(Math.round(semitones), -24, 24);
+    if (next === this._transpose) return;
+    this._transpose = next;
+    this._scheduleBgParamRerender();
     this._emitState();
   }
 
@@ -2932,14 +3796,17 @@ export class MusicPlayer extends EventTarget {
 
   setReverb(mix) {
     this.synth.setReverb(mix);
+    this._scheduleBgParamRerender();
   }
 
   setTone(tone) {
     this.synth.setTone?.(tone);
+    this._scheduleBgParamRerender();
   }
 
   setSustain(sustain) {
     this.synth.setSustain?.(sustain);
+    this._scheduleBgParamRerender();
   }
 
   getCurrentTimeMs() {
@@ -3132,7 +3999,7 @@ export class MusicPlayer extends EventTarget {
     });
   }
 
-  _updateMediaSessionMetadata() {
+  _updateMediaSessionMetadata(force = false) {
     if (
       !this._enableMediaSession ||
       typeof navigator === "undefined" ||
@@ -3142,8 +4009,23 @@ export class MusicPlayer extends EventTarget {
     ) {
       return;
     }
+    const isRendering = this._bgRenderStatus === "rendering";
+    if (isRendering && !force) {
+      const now = Date.now();
+      if (now - this._lastMetaSyncAt < 600) {
+        return;
+      }
+      this._lastMetaSyncAt = now;
+    } else {
+      this._lastMetaSyncAt = Date.now();
+    }
     const cats = Array.isArray(this._song.categories) ? this._song.categories.join(" / ") : "";
-    const artist = cats ? `${cats} · ${this._version.name}` : this._version.name;
+    const baseArtist = cats ? `${cats} · ${this._version.name}` : this._version.name;
+    let artist = baseArtist;
+    if (isRendering) {
+      const pct = Math.round((this._bgRenderProgress ?? 0) * 100);
+      artist = pct > 0 ? `⏳ 等待中 ${pct}% · ${baseArtist}` : `⏳ 等待中 · ${baseArtist}`;
+    }
     const baseHref = globalThis.location?.href ?? "https://chensc1129.github.io/java-music-api/";
     const artwork = this._artwork.map((item) => {
       let resolvedSrc = item.src;
@@ -3199,7 +4081,7 @@ export class MusicPlayer extends EventTarget {
     try {
       ms.setPositionState({
         duration,
-        playbackRate: this._bgAudioActive ? 1.0 : this._tempo,
+        playbackRate: this._tempo,
         position,
       });
     } catch {

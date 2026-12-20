@@ -2309,7 +2309,7 @@
       }
 
       if (player.backgroundRenderStatus === "rendering") {
-        if (mc?.active) {
+        if (mc?.active || player.backgroundKeepaliveActive) {
           el.channelBadge.classList.add("active");
           el.channelBadge.textContent = "⏳ 等待中（媒體通道保持中）";
         } else {
@@ -2391,10 +2391,27 @@
     }
 
     let currentVersionIndex = 0;
+    let queuedNextChoice = null; // { id, versionIndex, randomVersion }
+    let prerenderTimer = null;
+    let prerenderedKey = null;
 
-    async function playNext({ random = shuffleEnabled } = {}) {
+    function clearNextTrackPrerender() {
+      if (prerenderTimer !== null) {
+        clearTimeout(prerenderTimer);
+        prerenderTimer = null;
+      }
+    }
+
+    function resolveNextTrackChoice({ random = shuffleEnabled, consume = true } = {}) {
+      if (queuedNextChoice && cachedSongs.some((s) => s.id === queuedNextChoice.id) && queuedNextChoice.id !== selectedSongId) {
+        const picked = queuedNextChoice;
+        if (consume) queuedNextChoice = null;
+        return picked;
+      }
       const nextId = pickNextSongId({ random });
-      if (!nextId) return;
+      if (!nextId) return null;
+      let versionIndex = null;
+      let randomVersion = random;
       if (browseMode === "playlist" && selectedPlaylistId) {
         const activePl = playlists.find((p) => p.id === selectedPlaylistId);
         const plItem = activePl?.items.find((x) => x.id === nextId);
@@ -2402,12 +2419,56 @@
           const songMeta = allIndexSongs.find((s) => s.id === nextId);
           const vIdx = (songMeta?.versions ?? []).findIndex((v) => v.name === plItem.v);
           if (vIdx >= 0) {
-            await selectSong(nextId, true, { randomVersion: false, versionIndex: vIdx });
-            return;
+            versionIndex = vIdx;
+            randomVersion = false;
           }
         }
       }
-      await selectSong(nextId, true, { randomVersion: random });
+      if (versionIndex === null && randomVersion) {
+        const songMeta = allIndexSongs.find((s) => s.id === nextId);
+        const verCount = songMeta?.versions?.length ?? 1;
+        versionIndex = verCount > 1 ? Math.floor(Math.random() * verCount) : 0;
+        randomVersion = false;
+      }
+      const choice = { id: nextId, versionIndex: versionIndex ?? 0, randomVersion };
+      if (!consume) queuedNextChoice = choice;
+      return choice;
+    }
+
+    function scheduleNextTrackPrerender() {
+      clearNextTrackPrerender();
+      if (!bgRenderEnabled || autoMode !== "all" || cachedSongs.length < 2) return;
+      const state = player.getState();
+      if (state.status !== "playing") return;
+      const remainingMs = Math.max(0, state.durationMs - state.currentTimeMs);
+      // 歌曲開播約 3 秒後或進入最後 25 秒時，提前在背景預編譯下一首以達成零等待連播
+      const delayMs = remainingMs <= 25000 ? 400 : Math.min(3500, Math.max(1000, remainingMs - 20000));
+      prerenderTimer = setTimeout(async () => {
+        prerenderTimer = null;
+        if (!bgRenderEnabled || autoMode !== "all" || player.getState().status !== "playing") return;
+        const choice = resolveNextTrackChoice({ random: shuffleEnabled, consume: false });
+        if (!choice) return;
+        const cacheTag = `${selectedSongId}->${choice.id}:${choice.versionIndex}`;
+        if (prerenderedKey === cacheTag) return;
+        try {
+          const detail = await api.getSong(choice.id);
+          if (!bgRenderEnabled || autoMode !== "all") return;
+          prerenderedKey = cacheTag;
+          await player.prerenderSong(detail, choice.versionIndex);
+        } catch {
+          // 預渲染失敗不影響目前播放，換歌時會自動補渲染
+        }
+      }, delayMs);
+    }
+
+    async function playNext({ random = shuffleEnabled } = {}) {
+      clearNextTrackPrerender();
+      const choice = resolveNextTrackChoice({ random, consume: true });
+      if (!choice) return;
+      await selectSong(choice.id, true, {
+        randomVersion: choice.randomVersion,
+        versionIndex: choice.versionIndex,
+      });
     }
 
     async function playPrev() {
@@ -2424,7 +2485,14 @@
       await selectSong(cachedSongs[prevIdx].id, true, { recordHistory: false });
     }
 
-    player.addEventListener("statechange", syncButtons);
+    player.addEventListener("statechange", (ev) => {
+      syncButtons();
+      if (ev.detail?.status === "playing") {
+        scheduleNextTrackPrerender();
+      } else if (ev.detail?.status === "paused" || ev.detail?.status === "idle") {
+        clearNextTrackPrerender();
+      }
+    });
     player.addEventListener("ended", async () => {
       syncButtons();
       if (autoMode === "one") {
@@ -2506,6 +2574,8 @@
       el.seek.value = "0";
       el.timeCurrent.textContent = "0:00";
       syncButtons();
+      queuedNextChoice = null;
+      prerenderedKey = null;
       if (autoPlay) player.play();
     }
 
@@ -3289,17 +3359,24 @@
       autoMode = AUTO_MODES[(AUTO_MODES.indexOf(autoMode) + 1) % AUTO_MODES.length];
       localStorage.setItem("java_music_demo:autoMode", autoMode);
       syncPlaybackModeButtons();
+      if (autoMode === "all") scheduleNextTrackPrerender();
+      else clearNextTrackPrerender();
     });
     el.btnShuffle.addEventListener("click", () => {
       shuffleEnabled = !shuffleEnabled;
+      queuedNextChoice = null;
+      prerenderedKey = null;
       localStorage.setItem("java_music_demo:shuffle", shuffleEnabled ? "1" : "0");
       syncPlaybackModeButtons();
+      scheduleNextTrackPrerender();
     });
     if (el.btnBgMode) {
       el.btnBgMode.addEventListener("click", async () => {
         bgRenderEnabled = !bgRenderEnabled;
         localStorage.setItem("java_music_demo:bgRenderMode", bgRenderEnabled ? "1" : "0");
-        if (bgRenderEnabled && player.getState().status === "playing") {
+        if (!bgRenderEnabled) {
+          clearNextTrackPrerender();
+        } else if (player.getState().status === "playing") {
           player.unlockMediaChannel();
         }
         syncPlaybackModeButtons();
